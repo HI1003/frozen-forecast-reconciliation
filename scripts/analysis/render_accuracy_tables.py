@@ -39,7 +39,7 @@ def source():
     return f
 
 
-def table(f,lang,*,dynamic_hyb=False,full_validation=False):
+def table(f,lang,*,full_validation=False):
     zh=lang=='zh'
     caption=('十二个预测设置下的全层级测试 WAPE 与 sMASE。' if zh else
              'All-level test WAPE and sMASE across twelve forecasting settings.')
@@ -72,13 +72,8 @@ def table(f,lang,*,dynamic_hyb=False,full_validation=False):
             rf'Mean coherence nMAE is {walmart} on Walmart and {gefcom} on GEFCom2017F.'
         )
     else:
-        coherence = f.loc[f.method == 'HYBN', 'coh_nmae'].mean() if dynamic_hyb else 0.345
-        value = rf'{coherence:.3f}\%'
-        note += (rf'$\dagger$HYBN 使用 $\lambda=0$，平均一致性 nMAE 为 {value}。' if zh else
-                 rf' $\dagger$HYBN uses $\lambda=0$; mean coherence nMAE is {value}.')
-    if dynamic_hyb:
-        note += (' 动态 HYB 的指标也按三个种子取平均。HYB、HYBL 和 HYBN 的结果为探索性结果。' if zh else
-                 ' Dynamic HYB also averages metrics across three seeds. The HYB, HYBL and HYBN rows are exploratory.')
+        note += (r'$\dagger$HYBN 使用 $\lambda=0$，平均相干 nMAE 为 0.345\%。' if zh else
+                 r' $\dagger$HYBN uses $\lambda=0$; mean coherence nMAE is 0.345\%.')
     lines=[r'% Generated from locked original-precision metrics; no experiment or test changes.',
            r'\begin{table}[!htbp]',r'\centering',r'\begingroup',
            r'\renewcommand{\baselinestretch}{1}\small',
