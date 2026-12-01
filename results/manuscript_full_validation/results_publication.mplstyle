@@ -1,0 +1,41 @@
+# Adapted from the scientific-visualization skill's publication.mplstyle.
+# General publication defaults; not a claim of an IJF-specific size mandate.
+figure.dpi: 100
+figure.facecolor: white
+figure.autolayout: False
+figure.constrained_layout.use: False
+font.size: 8
+font.family: sans-serif
+font.sans-serif: Arial, Helvetica, DejaVu Sans
+axes.linewidth: 0.6
+axes.labelsize: 8
+axes.titlesize: 9
+axes.labelweight: normal
+axes.spines.top: False
+axes.spines.right: False
+axes.edgecolor: 43515D
+axes.labelcolor: 43515D
+axes.axisbelow: True
+axes.grid: False
+xtick.major.size: 3
+xtick.major.width: 0.5
+xtick.labelsize: 7
+xtick.direction: out
+ytick.major.size: 3
+ytick.major.width: 0.5
+ytick.labelsize: 7
+ytick.direction: out
+lines.linewidth: 1.3
+lines.markersize: 4
+lines.markeredgewidth: 0.5
+legend.fontsize: 7
+legend.frameon: False
+savefig.dpi: 300
+savefig.bbox: tight
+savefig.pad_inches: 0.05
+savefig.transparent: False
+savefig.facecolor: white
+pdf.fonttype: 42
+ps.fonttype: 42
+svg.fonttype: none
+image.cmap: cividis

@@ -39,19 +39,46 @@ def source():
     return f
 
 
-def table(f,lang):
+def table(f,lang,*,dynamic_hyb=False,full_validation=False):
     zh=lang=='zh'
     caption=('十二个预测设置下的全层级测试 WAPE 与 sMASE。' if zh else
              'All-level test WAPE and sMASE across twelve forecasting settings.')
-    note=(r'线性与 MLP 调和头、RF 和 LightGBM 的指标在种子 42、43、44 下分别计算后取算术平均；不平均预测。'
-          r'Elasso 报告所选单次拟合，基础预测与确定性方法报告对应预测的指标。最终显示值保留小数点后三位。'
+    if full_validation:
+        caption = ('十二个预测设置下的全层级 WAPE 与 sMASE。' if zh else
+                   'All-level WAPE and sMASE across twelve forecasting settings.')
+        seed_note = ('对 HYB、线性与 MLP 调和头、RF 和 LightGBM，分别计算种子 42-44 对应的指标。'
+                     '表中报告每项指标在三个种子下的算术平均值。' if zh else
+                     'For HYB, the linear and MLP reconciliation heads, RF and LightGBM, we compute each metric separately for seeds 42-44. '
+                     'The table reports the arithmetic mean of the three values for each metric. ')
+    else:
+        seed_note = ('线性与 MLP 调和头、RF 和 LightGBM 的指标在种子 42、43、44 下分别计算后取算术平均；不平均预测。' if zh else
+                     'For linear and MLP heads, RF and LightGBM, metrics are computed separately for seeds 42, 43 and 44, then averaged arithmetically; predictions are not averaged. ')
+    note=seed_note+(r'Elasso 报告所选单次拟合，基础预测与确定性方法报告对应预测的指标。最终显示值保留小数点后三位。'
           r'每列最佳显示值以浅橙底加粗，次佳不同显示值以浅灰底加下划线，并列值统一标记。'
-          r'Walmart 与 GEFCom2017F 的步长单位分别为天和小时。$\dagger$HYBN 使用 $\lambda=0$，平均相干 nMAE 为 0.345\%。' if zh else
-          r'For linear and MLP heads, RF and LightGBM, metrics are computed separately for seeds 42, 43 and 44, then averaged arithmetically; predictions are not averaged. '
+          r'Walmart 与 GEFCom2017F 的步长单位分别为天和小时。' if zh else
           r'Elasso reports its selected single fit; base forecasts and deterministic methods report their corresponding metrics. '
           r'Displayed values are rounded to three decimal places. The best displayed value in each column is bold on pale orange; '
-          r'the second-best distinct displayed value is underlined on pale gray; displayed ties share a mark. Leads are days for Walmart and hours for GEFCom2017F. '
-          r'$\dagger$HYBN uses $\lambda=0$; mean coherence nMAE is 0.345\%.')
+          r'the second-best distinct displayed value is underlined on pale gray; displayed ties share a mark. Leads are days for Walmart and hours for GEFCom2017F.')
+    if full_validation:
+        note += (' 排名依据为预测误差。' if zh else ' Rankings are based on forecast error.')
+        coherence_by_dataset = f.loc[f.method == 'HYBN'].groupby('dataset').coh_nmae.mean()
+        walmart = rf"{coherence_by_dataset.loc['walmart']:.3f}\%"
+        gefcom = rf"{coherence_by_dataset.loc['gefcom2017f']:.3f}\%"
+        note += r'\par\smallskip ' + (
+            rf'$\dagger$HYBN 在 $\lambda=0$ 时放松一致性。Walmart 和 GEFCom2017F 上的'
+            rf'平均一致性 nMAE 分别为 {walmart} 和 {gefcom}。'
+            if zh else
+            rf'$\dagger$HYBN relaxes coherence at $\lambda=0$. '
+            rf'Mean coherence nMAE is {walmart} on Walmart and {gefcom} on GEFCom2017F.'
+        )
+    else:
+        coherence = f.loc[f.method == 'HYBN', 'coh_nmae'].mean() if dynamic_hyb else 0.345
+        value = rf'{coherence:.3f}\%'
+        note += (rf'$\dagger$HYBN 使用 $\lambda=0$，平均一致性 nMAE 为 {value}。' if zh else
+                 rf' $\dagger$HYBN uses $\lambda=0$; mean coherence nMAE is {value}.')
+    if dynamic_hyb:
+        note += (' 动态 HYB 的指标也按三个种子取平均。HYB、HYBL 和 HYBN 的结果为探索性结果。' if zh else
+                 ' Dynamic HYB also averages metrics across three seeds. The HYB, HYBL and HYBN rows are exploratory.')
     lines=[r'% Generated from locked original-precision metrics; no experiment or test changes.',
            r'\begin{table}[!htbp]',r'\centering',r'\begingroup',
            r'\renewcommand{\baselinestretch}{1}\small',
@@ -97,6 +124,8 @@ def table(f,lang):
                 audit.append(dict(dataset=dataset,base=base,step=h,method=method,metric=metric,
                                   original_value=float(q[method]),display_value=value,highlight=mark))
             lines.append(label+' & '+' & '.join(cells)+r' \\')
+            if full_validation and method == 'base':
+                lines.append(r'\addlinespace[1.5pt]')
     lines.extend([r'\bottomrule',r'\end{tabular*}',
                   r'\par\smallskip\begin{minipage}{\textwidth}\footnotesize '+note+r'\end{minipage}',
                   r'\endgroup',r'\end{table}'])

@@ -80,6 +80,18 @@ def minimum_span(ax, metric):
         ax.yaxis.set_major_formatter(StrMethodFormatter('{x:.3f}'))
 
 
+def strategy_setting_reductions(metrics, *, references=None):
+    if references is None:
+        references = dict.fromkeys(METHODS, 'base')
+    rows = []
+    for metric,_ in METRICS:
+        wide = metrics.pivot(index=KEY,columns='method',values=metric)
+        for method,reference in references.items():
+            for key,value in (100*(1-wide[method]/wide[reference])).items():
+                rows.append(dict(zip(KEY,key),metric=metric,method=method,reduction=float(value)))
+    return pd.DataFrame(rows)
+
+
 def strategy_profiles(metrics):
     rows = []
     for metric,_ in METRICS:

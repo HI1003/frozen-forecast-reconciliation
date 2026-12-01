@@ -4,17 +4,13 @@ Reproduction code for the hierarchical forecasting study comparing nine reconcil
 
 ## Rebuild the reported results on CPU
 
-From the repository root, install NumPy, pandas and Matplotlib in a reporting environment (the study environment is listed in `requirements-reporting.txt`). These commands use the retained test results and validation choices, without model weights or competition downloads.
+From the repository root, install `requirements-reporting.txt` in a reporting environment. The command below uses the retained test metrics and validation choices without model weights or competition downloads.
 
 ```shell
-python scripts/checks/check_paper_artifacts.py
-python scripts/analysis/render_accuracy_tables.py --check
-python scripts/analysis/render_accuracy_tables.py --output runs/table2
-python scripts/analysis/figures/render_rank_comparison.py --output runs/figure2
-python scripts/analysis/figures/render_paper_figures.py --output runs/figures3-6
+python scripts/analysis/render_full_validation_hyb_revision.py --output runs/manuscript-displays
 ```
 
-Table 2 contains 19 methods in 12 settings. Its source includes WAPE, sMASE and coherence nMAE. Figure 2 uses the archived mean ranks and non-rejection groups. Figures 3–6 cover strategy anchors, direct and residual mappings, fixed penalties and coherence budgets. Table 1 is supplied in `results/tables/data_en.tex`. Table 3 and the original machine-specific timing observations are in `results/cost/native_device_timing/`. Figure 1 is a conceptual diagram. Rebuilding these displays uses saved observations. Independent fitting and evaluation follow the workflow below.
+The renderer verifies the archived inputs, rebuilds Table 2 and Figures 2, 3, 5 and 6, and copies the verified Table 3 and Figure 4 displays. Table 1 is supplied in `results/tables/data_en.tex`. Earlier exploration of the learned HYB design followed inspection of results from the same test windows. In the reported run, the design was fixed. The full validation segment determined checkpoint, weight decay, fixed penalty and budget-model choices before scoring. The [current manuscript evidence](results/manuscript_full_validation/README.md) documents sources, selection and timing. The original equal-weight results and their figures remain in the historical evidence directories.
 
 ## Prepare the competition inputs
 
@@ -36,7 +32,7 @@ Preparation verifies the timestamps, ordered node names and all-node values agai
 
 ## Rerun the experiments
 
-Follow [the experiment instructions](scripts/README.md) for the locked base-model revisions, forecast generation, train-only fitting, validation selection, held-out evaluation and analysis. Frozen inference uses Chronos-2 and TimesFM 2.5 with no dataset-specific gradient updates. Within each base-model/dataset pair, every reconciliation strategy uses the same base forecasts. Generating the forecasts requires access to the model checkpoints. The full experiment uses separate model and classical-baseline environments.
+Follow [the experiment instructions](scripts/README.md) for the locked base-model revisions, forecast generation, non-hybrid methods and the current learned HYB workflow. Frozen inference uses Chronos-2 and TimesFM 2.5 with no dataset-specific gradient updates. Within each base-model/dataset pair, every reconciliation strategy uses the same base forecasts. Generating the forecasts requires access to the model checkpoints. The full experiment uses separate model and classical-baseline environments.
 
 The `plan` command lists all candidate jobs without starting inference or fitting:
 

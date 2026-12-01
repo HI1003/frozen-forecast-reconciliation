@@ -1,0 +1,51 @@
+\begin{table}[htbp]
+\centering
+\caption{调和方法的拟合、搜索与推理成本。}
+\label{tab:cost}
+\begingroup
+\renewcommand{\baselinestretch}{1.05}\fontsize{8.5}{10}\selectfont
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Walmart} & \multicolumn{3}{c}{GEFCom2017F} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+方法 & 推理设备 & 拟合 (s) & 搜索 (h) & 推理 ($\mu$s) & 拟合 (s) & 搜索 (h) & 推理 ($\mu$s) \\
+\midrule
+\multicolumn{8}{l}{\textit{基线}} \\
+\addlinespace[2pt]
+MO-L1 & CPU & -- & -- & 4.16 & -- & -- & 12.71 \\
+MO-L2 & CPU & -- & -- & 5.24 & -- & -- & 12.30 \\
+OLS & CPU & -- & -- & 0.48 & -- & -- & 626.84 \\
+WLS-struct & CPU & -- & -- & 0.54 & -- & -- & 635.54 \\
+WLS-var & CPU & $<0.001$ & -- & 0.53 & 0.04 & -- & 618.60 \\
+MinT-shrink & CPU & 0.004 & -- & 0.53 & 5.02 & -- & 663.24 \\
+RF & CPU & 10.46 & 0.228 & 1,900.98 & 12,193 & 251.803 & 14,917.72 \\
+LightGBM & CPU & 1.75 & 0.345 & 164.08 & 617.22 & 24.184 & 2,272.02 \\
+Elasso（适配） & CPU & 1.42 & 0.002 & 0.31 & 33.84 & 0.052 & 2.82 \\
+\midrule
+\multicolumn{8}{l}{\textit{自底向上与自顶向下策略}} \\
+\addlinespace[2pt]
+BU & CPU & -- & -- & 0.13 & -- & -- & 1.53 \\
+BUL & L40S & 0.44 & 0.008 & 2.01 & 14.14 & 0.212 & 1.61 \\
+BUN & L40S & 0.66 & 0.086 & 3.39 & 33.21 & 4.503 & 2.34 \\
+TD & CPU & -- & -- & 0.28 & -- & -- & 1.86 \\
+TDL & L40S & 0.44 & 0.008 & 3.45 & 33.95 & 0.429 & 2.62 \\
+TDN & L40S & 0.79 & 0.089 & 4.95 & 22.28 & 3.072 & 3.08 \\
+\midrule
+\multicolumn{8}{l}{\textit{混合策略}} \\
+\addlinespace[2pt]
+HYB & L40S & 1.43 & 0.024 & 12.29 & 124.12 & 1.788 & 20.58 \\
+HYBL & L40S & 0.45 & 0.013 & 13.67 & 12.63 & 0.196 & 21.68 \\
+HYBN & L40S & 0.47 & 0.008 & 14.57 & 22.67 & 0.309 & 22.36 \\
+\bottomrule
+\end{tabular*}
+\par\smallskip\begin{minipage}{\textwidth}\footnotesize
+拟合与推理取中位数，搜索为候选拟合时间之和。WLS-var 和 MinT-shrink 的拟合列表示协方差或投影准备时间。
+混合策略的拟合耗时包含验证和检查点保存。HYB 在 CPU 上拟合。HYBL 和 HYBN 在 L40S 上拟合，并复用预先计算的 HYB 锚点。
+混合策略的搜索覆盖权重衰减候选，HYBN 取 $\lambda=0$。
+推理设备为 AMD EPYC 9634（CPU）或 NVIDIA L40S-48Q（L40S）。推理列为每批最多 128 个起点时的每起点耗时。-- 表示无需拟合或搜索。
+计时设置见\secref{sec:training}。
+\end{minipage}
+\endgroup
+\end{table}

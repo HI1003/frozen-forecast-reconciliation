@@ -1,0 +1,39 @@
+{
+  "datasets": {
+    "walmart": {
+      "leads": [
+        1,
+        7,
+        14
+      ],
+      "horizon": 14,
+      "nodes": 44,
+      "bottom": 30,
+      "train_origins": 1174,
+      "val_origins": 181
+    },
+    "gefcom2017f": {
+      "leads": [
+        1,
+        6,
+        24
+      ],
+      "horizon": 24,
+      "nodes": 158,
+      "bottom": 141,
+      "train_origins": 48390,
+      "val_origins": 6086
+    }
+  },
+  "bases": [
+    "chronos2",
+    "timesfm25"
+  ],
+  "features": {
+    "epsilon_median_multiplier": 0.001,
+    "epsilon_floor": 1e-08,
+    "std_floor": 1e-08,
+    "std_replacement": 1.0,
+    "statistics_segment": "train"
+  }
+}

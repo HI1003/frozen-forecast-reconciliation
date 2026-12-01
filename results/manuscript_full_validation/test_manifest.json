@@ -1,0 +1,93 @@
+{
+  "archives": {
+    "gefcom2017f/chronos2": {
+      "metadata_sha256": "c59cf5fbf0de91f796c568483099ae28a4957ddeabb71ac5259c2ae898551347",
+      "sha256": "da22f17adcb508c6e7e136ab3e0c4b3dc6fb5406a2872b34a17c0069c6178d6c"
+    },
+    "gefcom2017f/timesfm25": {
+      "metadata_sha256": "a4fa0fdfe993cc12eb27f4f7d4a963827d7531d9a75082b9485d4134940f7a7c",
+      "sha256": "55eb358c4bd5603841c9f2d98833a4778d59e2339eb91569649569d722e5eb02"
+    },
+    "walmart/chronos2": {
+      "metadata_sha256": "d6b3ff61312e59530450b4fafcb14eecb6caadd8039633c7bc18f8348aaaafa9",
+      "sha256": "90485102bf03d34b1c73b28d14bd981f7bb85da3155355ca9f8f450a8a1b9936"
+    },
+    "walmart/timesfm25": {
+      "metadata_sha256": "aceccf581514b85e6beffe99dc3fab5c2b001de336940955a8acbce486743521",
+      "sha256": "797567eba2f9c8c70ab730a29a2d81fda40883bf539f998226ae14125fa622c1"
+    }
+  },
+  "classification": "exploratory on previously inspected test windows",
+  "completed_at": "2026-11-30T23:06:49+13:00",
+  "evaluator_sha256": "4400ac9c13b01adc62c4db5fc1582bed3f6ad7963b9fc50f8fdcfcc039df4a40",
+  "files": {
+    "by_seed.csv": "043da5739f993a8b061e4a850c5890195003198a56f39454fe800f03a73c33ba",
+    "references.csv": "166539b71b21e384a20005548ed47638d4d758e44134a4cde8b08126ce63a044",
+    "summary.csv": "e66c162126a789b6b0f1690e81f00fe830b61fb1d26305f1c34a4d2596e5825f"
+  },
+  "historical_reference_check": "24 same-origin raw and equal references matched archived MAE, WAPE and sMASE",
+  "historical_reference_sha256": "df355ab9a581e60fe7cb696c8cd06fcad341e8331338ebe20b500a6be1f47d92",
+  "metrics": {
+    "aggregation": "mean of per-fit metrics; paired changes against the same cell and seed at lambda=0",
+    "coherence_nmae_pct": "100 times mean absolute aggregate discrepancy divided by the training aggregate target scale",
+    "mae": "mean absolute error across all nodes and test origins in original units",
+    "seasonal_periods": {
+      "gefcom2017f": 24,
+      "walmart": 7
+    },
+    "smase": "mean of per-node MAEs divided by training seasonal-naive MAE",
+    "wape_pct": "100 times all-node absolute error divided by the absolute target sum"
+  },
+  "origin_digest_encoding": "SHA-256 of ordered little-endian int64 origin indices",
+  "origins": {
+    "gefcom2017f": 6112,
+    "walmart": 182
+  },
+  "preflight_sha256": "9309255dea18c17f7e222c4d0bbe7f118078e6dabbcf73ee32992cb31adc5d00",
+  "rows": {
+    "by_seed.csv": 648,
+    "references.csv": 24,
+    "summary.csv": 144
+  },
+  "run_id": "hyb-full-validation-20261130-scott",
+  "runtime": {
+    "device": "cpu",
+    "threads": 2,
+    "torch": "2.7.1+cu128"
+  },
+  "scope": "full_validation_frozen_once",
+  "selected_configurations": 648,
+  "selected_fixed_lambda": {
+    "gefcom2017f": "0",
+    "walmart": "1"
+  },
+  "selection_sha256": "394ccd04cf1a05a71f69179821e1fe81efdb6ffebd4a21bf0763e7c440af82f4",
+  "split": "test",
+  "test_started_sha256": "ee545db8883302b84d27342728b6e7ee90421e9604039e5edfb3660a200e39ad",
+  "test_used": true,
+  "validation_sha256": "55e56602a2ea21c047db197785258223cca3286de1d95501681272f4668c0c3a",
+  "windows": {
+    "gefcom2017f": {
+      "first_issue": "2011-04-20 08:00:00",
+      "first_origin": 55208,
+      "first_target": "2011-04-20 09:00:00",
+      "horizon": 24,
+      "last_issue": "2011-12-30 23:00:00",
+      "last_origin": 61319,
+      "last_target": "2011-12-31 23:00:00",
+      "origin_indices_sha256": "d4f0a98982284983161b0106ebbfdc14ff6969966f791f384500df52cf8da5f2",
+      "origins": 6112
+    },
+    "walmart": {
+      "first_issue": "2015-11-09 00:00:00",
+      "first_origin": 1745,
+      "first_target": "2015-11-10 00:00:00",
+      "horizon": 14,
+      "last_issue": "2016-05-08 00:00:00",
+      "last_origin": 1926,
+      "last_target": "2016-05-22 00:00:00",
+      "origin_indices_sha256": "48a099dcb9ad25d762c523d5a7756e24811e9043c640ea82011b8d8dcf2667be",
+      "origins": 182
+    }
+  }
+}

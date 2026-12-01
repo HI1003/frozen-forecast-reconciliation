@@ -2,6 +2,8 @@
 
 Run commands from the repository root. `src/` implements the methods; this directory contains entry points for data checks, experiment execution and analysis. No scheduler, private archive or historical job IDs are needed.
 
+Section 1 applies to every reader run. Sections 2–4 describe the original runner, which reproduces the non-hybrid methods and retains its original equal-weight hybrid lineage. [Section 5](#5-fit-and-evaluate-the-current-learned-hyb-strategies) uses the same four forecast archives to reproduce the current manuscript's learned HYB, HYBL and HYBN workflow.
+
 ## 1. Validate data and generate forecasts
 
 The model run used Python 3.11.15. Use the pinned model environment in `requirements.txt`. Keep reporting and CPU baseline environments separate when reproducing their original runtimes. Install `requirements-baseline.txt` in the CPU environment. The unified runner supports `--methods` so the same run can be filled from both environments; implementations and inputs must remain unchanged.
@@ -101,3 +103,36 @@ Analysis writes `runs/paper/analysis/`: main/direct-residual/penalty/budget metr
 Optional `timing --all --methods ...` repeats deployment prediction after evaluation, with batch size 128 and one CPU thread. Use the appropriate model/CPU environment as above. Timings record the current hardware; RF/LightGBM wall times include sequential model loading. They do not reproduce the archived Table 3 observations. No timing outcome changes selection.
 
 See the root README for competition file preparation. Run the test suite with `python -m pytest tests` after preparing both datasets. Adapter tests use test doubles.
+
+## 5. Fit and evaluate the current learned HYB strategies
+
+Use the model environment and the four generated forecast archives in the section 1 mapping. The original anchor fit ran on CPU and residual fitting used CUDA. Use a new directory under `runs/`.
+
+```text
+python scripts/experiments/full_validation_hyb/run.py check
+python scripts/experiments/full_validation_hyb/run.py prepare --run runs/reader_hyb --inputs runs/inputs.json
+python scripts/experiments/full_validation_hyb/run.py indices
+```
+
+Run the anchor groups for all 36 indices, freeze the anchors, then repeat for the residual groups. Each group reuses its completed candidates when resumed. The following example uses Bash.
+
+```bash
+set -e
+for index in {0..35}; do
+    python scripts/experiments/full_validation_hyb/run.py group --run runs/reader_hyb --phase anchor --index "$index"
+done
+python scripts/experiments/full_validation_hyb/run.py freeze --run runs/reader_hyb --phase anchor
+for index in {0..35}; do
+    python scripts/experiments/full_validation_hyb/run.py group --run runs/reader_hyb --phase residual --index "$index"
+done
+python scripts/experiments/full_validation_hyb/run.py freeze --run runs/reader_hyb --phase residual
+```
+
+Review `validation.csv` and `selection.json`. Obtain the SHA-256 of the latter after review, and pass it to preflight. The run locks further fitting and selection when preflight is recorded. Evaluation records exclusive test access before loading test arrays and writes the new results under the reader run.
+
+```text
+python scripts/experiments/full_validation_hyb/evaluate.py preflight --run runs/reader_hyb --selection-sha256 YOUR_REVIEWED_SELECTION_SHA256
+python scripts/experiments/full_validation_hyb/evaluate.py evaluate --run runs/reader_hyb --confirm-selection-frozen
+```
+
+The [evidence guide](../results/manuscript_full_validation/README.md) describes the architecture, feature construction, six budgets and historical timing. Use the root README's renderer to rebuild the manuscript displays from the retained results.

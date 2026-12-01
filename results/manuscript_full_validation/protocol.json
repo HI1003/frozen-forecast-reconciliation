@@ -1,0 +1,21 @@
+{
+  "id": "hyb-full-validation-20261130-scott",
+  "classification": "exploratory on previously inspected test windows",
+  "change": "Use all eligible validation origins for early stopping, checkpoint selection, weight decay, fixed penalty and budget feasibility. The manuscript's shared local MLP HYB and residual architectures are fixed.",
+  "residual_widths": {"walmart": [64, 32], "gefcom2017f": [256, 128]},
+  "frozen_inputs": "Four original main archive forecast files, pinned against the archived weighting-run digests. Split remains chronological 80/10/10, with all targets within their split and the original GEFCom exclusions.",
+  "seeds": [42, 43, 44],
+  "weight_decays": [0, 0.0001, 0.01],
+  "optimizer": {"learning_rate": 0.001, "batch_size": 128, "max_epochs": 200, "patience": 30, "dropout": 0.1},
+  "fixed_penalties": ["0", "0.001", "0.003", "0.01", "0.03", "0.1", "0.3", "1", "3", "10"],
+  "budget_percent": ["0.05", "0.10", "0.20", "0.30", "0.50", "0.75"],
+  "controller": {"rho": 10.0, "lambda_max": 100.0},
+  "runtime": "Use the historical CPU and CUDA fit settings and seeded shuffling. Record the device, PyTorch version, CPU thread count and deterministic-algorithm setting for each candidate.",
+  "candidate_fits": {"HYB": 108, "HYBL": 108, "HYBN": 108, "nonzero_fixed": 972, "budget": 648},
+  "selection": {
+    "accuracy": "Original-scale all-node validation MAE, then earliest epoch and smallest decay",
+    "budget": "Feasible candidates ordered by validation MAE then coherence nMAE. Infeasible candidates ordered by coherence nMAE then MAE. Break remaining ties by earliest epoch and smallest decay.",
+    "fixed_penalty": "Per dataset, minimize the equal-weight mean of the validation MAE divided by the unreconciled validation MAE in each of 18 base-lead-seed cells, with ties going to the smaller lambda."
+  },
+  "test": "Use only frozen selections. Read test forecast and target values once after independently reviewing the complete validation results and freezing the test receipt. Historical tests and published results stay archived."
+}
