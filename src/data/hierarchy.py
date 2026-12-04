@@ -10,8 +10,6 @@ summing matrix S maps bottom-level values to all nodes: y = S @ b.
 """
 from __future__ import annotations
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 
 import json
@@ -55,9 +53,9 @@ class Hierarchy:
 
 def load_hierarchy(data_dir: str | Path) -> Hierarchy:
     data_dir = Path(data_dir)
-    info = json.loads((project_file(data_dir / "hierarchy_info.json")).read_text(encoding="utf-8"))
+    info = json.loads(((data_dir / "hierarchy_info.json")).read_text(encoding="utf-8"))
     paths = pd.read_csv(
-        project_file(data_dir / "hierarchy.csv"), dtype=str, keep_default_na=False
+        (data_dir / "hierarchy.csv"), dtype=str, keep_default_na=False
     )
     required_columns = ["Top", "Middle1", "Middle2", "Bottom"]
     missing_columns = [c for c in required_columns if c not in paths.columns]
@@ -143,7 +141,7 @@ def load_hierarchy(data_dir: str | Path) -> Hierarchy:
     if mid1_set | mid2_set != set(mid_nodes):
         raise ValueError("hierarchy.csv middle names do not exactly cover info.mid_nodes")
 
-    S = pd.read_csv(project_file(data_dir / "sum_matrix.csv"), header=None).to_numpy(dtype=np.float64)
+    S = pd.read_csv((data_dir / "sum_matrix.csv"), header=None).to_numpy(dtype=np.float64)
 
     if S.shape != (len(node_names), len(bottom_nodes)):
         raise ValueError(

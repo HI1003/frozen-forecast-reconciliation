@@ -1,7 +1,5 @@
 """Regression tests for timestamp, value, hierarchy, and S-matrix identity gates."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import json
 import sys
@@ -13,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.data.datasets import load_config, load_dataset
 from src.data.datasets import semantic_values_fingerprint
@@ -42,7 +40,7 @@ class ToyDatasetFiles:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.data_dir = self.root / "Data" / "Toy"
-        project_file(self.data_dir).mkdir(parents=True)
+        self.data_dir.mkdir(parents=True)
         self.write_hierarchy()
         self.write_values()
 
@@ -63,11 +61,11 @@ class ToyDatasetFiles:
         }
 
     def write_hierarchy(self, *, info=None, paths=None, matrix=None):
-        (project_file(self.data_dir / "hierarchy_info.json")).write_text(
+        ((self.data_dir / "hierarchy_info.json")).write_text(
             json.dumps(self.info() if info is None else info), encoding="utf-8"
         )
         (PATHS if paths is None else paths).to_csv(
-            project_file(self.data_dir / "hierarchy.csv"), index=False
+            (self.data_dir / "hierarchy.csv"), index=False
         )
         np.savetxt(
             self.data_dir / "sum_matrix.csv", S if matrix is None else matrix,
@@ -90,7 +88,7 @@ class ToyDatasetFiles:
 
     def write_values(self, frame=None):
         (self.values() if frame is None else frame).to_csv(
-            project_file(self.data_dir / "values.csv"), index=False
+            (self.data_dir / "values.csv"), index=False
         )
 
     def config(self, **overrides):

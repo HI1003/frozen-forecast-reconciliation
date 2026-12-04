@@ -2,24 +2,16 @@
 
 Every base is a pretrained time series foundation model used in FROZEN
 inference: no dataset-specific gradient update, no fine-tuning, no adapter.
-Each key owns a file under `results/raw_local/base_forecasts/{dataset}/`.
-Non-main experiments have an explicit experiment suffix in the filename, so
-swapping checkpoints can never overwrite forecasts produced by another model — the
-reason the generic key `tsfm` was retired.
+Each key owns a file under `runs/base_forecasts/{experiment_id}/{dataset}/`.
+Each experiment has its own directory for forecasts and metadata.
 
   chronos2        MAIN     amazon/chronos-2                 (~120M, ctx<=8192)
   timesfm25       MAIN     google/timesfm-2.5-200m-pytorch  (~200M, ctx<=16k)
   chronos2_synth  SENS     autogluon/chronos-2-synth        (synthetic-only pretraining)
 
-The two MAIN bases carry RQ-D: do the nine reconciliation heads rank the same
-way under two independently pretrained frozen TSFMs?  They must therefore be
-run on byte-identical origins, contexts, and point statistic (q50).
-
-`chronos2_synth` is a SENSITIVITY base only.  Its pretraining corpus is
-documented as synthetic-only, so comparing it against `chronos2` bounds how
-much of the Chronos result could be explained by real public data in the
-Chronos pretraining mix.  It is scoped to Walmart and never enters the main
-tables; see docs/EXPERIMENT_DESIGN.md for what it does and does not establish.
+Both main bases use the same chronological origins and context windows,
+and produce q50 point forecasts. The synthetic-pretraining sensitivity model
+is scoped to Walmart.
 """
 from __future__ import annotations
 
@@ -87,7 +79,7 @@ def get_base(key: str) -> BaseSpec:
 def check_base_dataset(key: str, dataset: str) -> BaseSpec:
     """Resolve a base and reject dataset/base pairs the design does not admit.
 
-    Called from every entry point (step1..step4) so the scope of a sensitivity
+    Called from every entry point so the scope of a sensitivity
     base cannot be widened just by running a later stage with a different
     config.
     """

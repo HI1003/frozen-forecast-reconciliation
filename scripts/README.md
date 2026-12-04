@@ -1,150 +1,118 @@
-# Run the forecasting and reconciliation workflows
+# Paper reproduction commands
 
-Run commands from the repository root. Follow the [data preparation and
-installation steps](../README.md#1-prepare-the-data) first. The model
-environment runs frozen inference and neural heads. In a separate Python 3.11
-environment, install the CPU baselines and statistical-analysis dependencies:
-
-```shell
-python -m pip install -r requirements-baseline.txt
-```
-
-Keep the same source checkout and run directory throughout fitting, selection,
-and scoring. The run records bind the code and inputs to their hashes.
+Run from the repository root after [installation and data preparation](../README.md#1-prepare-the-data).
+Keep the same source checkout and run directory throughout.
 
 ## 1. Generate the base forecasts
 
-Run these commands in the model environment, after preparing both datasets
-and making sure Git reports a clean worktree.
-
 ```shell
-python scripts/experiments/generate_base_forecasts.py --config configs/data/walmart.yaml --base chronos2 --experiment-id reader_walmart --device cuda
-python scripts/experiments/generate_base_forecasts.py --config configs/data/walmart.yaml --base timesfm25 --experiment-id reader_walmart --device cuda
-python scripts/experiments/generate_base_forecasts.py --config configs/data/gefcom2017f.yaml --base chronos2 --experiment-id reader_gefcom --device cuda
-python scripts/experiments/generate_base_forecasts.py --config configs/data/gefcom2017f.yaml --base timesfm25 --experiment-id reader_gefcom --device cuda
+python scripts/base_forecasts/generate.py --config configs/data/walmart.yaml --base chronos2 --experiment-id reader --device cuda
+python scripts/base_forecasts/generate.py --config configs/data/walmart.yaml --base timesfm25 --experiment-id reader --device cuda
+python scripts/base_forecasts/generate.py --config configs/data/gefcom2017f.yaml --base chronos2 --experiment-id reader --device cuda
+python scripts/base_forecasts/generate.py --config configs/data/gefcom2017f.yaml --base timesfm25 --experiment-id reader --device cuda
 ```
 
-The registry also records the Walmart-only Chronos-2-Synth sensitivity arm.
-The four main forecast archives and their matching `.meta.json` files feed both
-reconciliation workflows. Create `runs/inputs.json` with the following mapping.
-Paths are relative to the mapping file.
+Both workflows use the same four archives and metadata sidecars. Create
+`runs/inputs.json`. Its paths are relative to the mapping file.
 
 ```json
 {
-  "walmart/chronos2": "../results/raw_local/base_forecasts/walmart/walmart_chronos2__experiment-reader_walmart.npz",
-  "walmart/timesfm25": "../results/raw_local/base_forecasts/walmart/walmart_timesfm25__experiment-reader_walmart.npz",
-  "gefcom2017f/chronos2": "../results/raw_local/base_forecasts/gefcom2017f/gefcom2017f_chronos2__experiment-reader_gefcom.npz",
-  "gefcom2017f/timesfm25": "../results/raw_local/base_forecasts/gefcom2017f/gefcom2017f_timesfm25__experiment-reader_gefcom.npz"
+  "walmart/chronos2": "base_forecasts/reader/walmart/walmart_chronos2.npz",
+  "walmart/timesfm25": "base_forecasts/reader/walmart/walmart_timesfm25.npz",
+  "gefcom2017f/chronos2": "base_forecasts/reader/gefcom2017f/gefcom2017f_chronos2.npz",
+  "gefcom2017f/timesfm25": "base_forecasts/reader/gefcom2017f/gefcom2017f_timesfm25.npz"
 }
 ```
 
-## 2. Fit the batch comparisons
+The registry also supplies the Walmart-only Chronos-2-Synth sensitivity arm.
+Use a separate experiment ID and pass `--allow-sensitivity` to generate it.
+The main paper workflows use the four archives listed above.
 
-The batch runner implements BU and TD strategies, the direct mapping controls,
-the baselines, and the earlier equal-weight HYB recipe. Section 3 runs the
-current learned HYB separately. The `plan` subcommand enumerates the protocol
-without opening the datasets. `--list-tasks` shows indices for individual
-candidate jobs.
+## 2. Fit and select on validation
 
-In the model environment:
-
-```shell
-python scripts/experiments/run_paper_experiments.py plan
-python scripts/experiments/run_paper_experiments.py fit --run runs/batch --inputs runs/inputs.json --group core --all --device cuda --methods BU BUL BUN TD TDL TDN HYB HYBL HYBN bottom_mlp_plain td_features_mlp_plain allnode_mlp_plain
-```
-
-In the CPU baseline environment, complete the same frozen grid and select the
-core configuration. Elasso fits follow the listed order to preserve warm
-starts.
+The batch contains 5,112 entries covering BU and TD, two direct controls,
+the unreconciled forecasts, and nine baselines. The first command prints the
+grid. Optionally, use `--list-tasks` and fit one entry at a time with
+`--task INDEX`. Keep the Elasso path in its listed order. RF and LightGBM
+fit separate regressors per bottom series.
 
 ```shell
-python scripts/experiments/run_paper_experiments.py fit --run runs/batch --group core --all --methods base MO-L1 MO-L2 ols wls_var wls_struct mint_shrink RF LightGBM Elasso_adapted --jobs 1
-python scripts/experiments/run_paper_experiments.py select --run runs/batch --group core
+python -m scripts.reconciliation.batch plan
+python -m scripts.reconciliation.batch fit --run runs/paper/batch --inputs runs/inputs.json --all --device cuda
+python -m scripts.reconciliation.batch select --run runs/paper/batch
 ```
 
-Back in the model environment, complete the validation penalty grid.
-
-```shell
-python scripts/experiments/run_paper_experiments.py fit --run runs/batch --group penalty --all --device cuda
-python scripts/experiments/run_paper_experiments.py select --run runs/batch --group penalty
-```
-
-The default batch run locks the core and penalty choices before scoring.
-Historical equal-weight budget reruns additionally require the original
-validation selection file. To enable this workflow, pass
-`--legacy-budget-architectures PATH` on the first core fit for a new run.
-The file must provide `selected[dataset]["HYBN"]["architecture_id"]` for both
-datasets. Then fit and select group `budget` and add `HYBN-eps0.5`,
-`HYBN-eps1` and `HYBN-eps2` to the model evaluation command below. The run
-binds the external file by SHA-256.
-
-Review the run's selection receipts before confirming test access. The first
-scoring command closes validation and fitting. Once a particular test has
-started, an interrupted job requires investigation. Completed units are skipped
-when scoring resumes.
-
-```shell
-python scripts/experiments/run_paper_experiments.py evaluate --run runs/batch --all --device cuda --confirm-selection-frozen --methods BU BUL BUN TD TDL TDN HYB HYBL HYBN bottom_mlp_plain td_features_mlp_plain allnode_mlp_plain HYBN-lam0.001 HYBN-lam0.003 HYBN-lam0.01 HYBN-lam0.03 HYBN-lam0.1 HYBN-lam0.3 HYBN-lam1 HYBN-lam3 HYBN-lam10
-```
-
-Then score the baseline units in the CPU baseline environment.
-
-```shell
-python scripts/experiments/run_paper_experiments.py evaluate --run runs/batch --all --confirm-selection-frozen --methods base MO-L1 MO-L2 ols wls_var wls_struct mint_shrink RF LightGBM Elasso_adapted
-```
-
-The `timing` entry point records reader-run inference costs separately, after
-evaluation. See `run_paper_experiments.py timing --help` for its arguments.
-
-## 3. Fit and evaluate the learned HYB strategies
-
-Use the model environment with CUDA available for residual fitting. The anchor
-fits run on CPU. The protocol and grids are in
-[`configs/protocols/hyb_full_validation.json`](../configs/protocols/hyb_full_validation.json).
-
-```shell
-python scripts/experiments/full_validation_hyb/run.py check
-python scripts/experiments/full_validation_hyb/run.py prepare --run runs/learned_hyb --inputs runs/inputs.json
-python scripts/experiments/full_validation_hyb/run.py indices
-```
-
-Run all 36 anchor groups, then freeze the anchor selections. Run the 36
-residual groups against those anchors, then freeze the validation selections.
-For Bash:
+The learned HYB workflow has 1,944 fits. Run all 36 groups in each phase,
+then freeze that phase. Anchors fit on CPU, and residual corrections fit
+using CUDA. The following commands use Bash.
 
 ```bash
 set -e
-for index in {0..35}; do
-    python scripts/experiments/full_validation_hyb/run.py group --run runs/learned_hyb --phase anchor --index "$index"
+python -m scripts.reconciliation.learned_hyb.run prepare --run runs/paper/learned_hyb --inputs runs/inputs.json
+for index in $(python -m scripts.reconciliation.learned_hyb.run indices); do
+  python -m scripts.reconciliation.learned_hyb.run group --run runs/paper/learned_hyb --phase anchor --index "$index"
 done
-python scripts/experiments/full_validation_hyb/run.py freeze --run runs/learned_hyb --phase anchor
-for index in {0..35}; do
-    python scripts/experiments/full_validation_hyb/run.py group --run runs/learned_hyb --phase residual --index "$index"
+python -m scripts.reconciliation.learned_hyb.run freeze --run runs/paper/learned_hyb --phase anchor
+for index in $(python -m scripts.reconciliation.learned_hyb.run indices); do
+  python -m scripts.reconciliation.learned_hyb.run group --run runs/paper/learned_hyb --phase residual --index "$index"
 done
-python scripts/experiments/full_validation_hyb/run.py freeze --run runs/learned_hyb --phase residual
+python -m scripts.reconciliation.learned_hyb.run freeze --run runs/paper/learned_hyb --phase residual
 ```
 
-Review `validation.csv` and `selection.json` in the run directory. Compute the
-SHA-256 of the reviewed selection with `sha256sum` or PowerShell's
-`Get-FileHash -Algorithm SHA256`. Supply the digest for preflight before
-the one-time test evaluation.
+Review `runs/paper/batch/selection.json` and
+`runs/paper/learned_hyb/validation.csv` and `selection.json`.
+The HYB selection includes checkpoints, fixed penalties and budget feasibility.
+Compute the learned selection hash for the test preflight.
 
 ```shell
-python scripts/experiments/full_validation_hyb/evaluate.py preflight --run runs/learned_hyb --selection-sha256 YOUR_REVIEWED_SELECTION_SHA256
-python scripts/experiments/full_validation_hyb/evaluate.py evaluate --run runs/learned_hyb --confirm-selection-frozen
+python -c "from pathlib import Path; from hashlib import sha256; print(sha256(Path('runs/paper/learned_hyb/selection.json').read_bytes()).hexdigest())"
+python -m scripts.reconciliation.learned_hyb.evaluate preflight --run runs/paper/learned_hyb --selection-sha256 REVIEWED_SHA256
+python -m scripts.reconciliation.report freeze --run runs/paper
 ```
 
-## 4. Analyze reader-run outputs
+## 3. Score the frozen selections
 
-For the batch workflow, run the analysis script in the CPU baseline
-environment after completing all enabled test units.
+Once both selections are frozen, score the two workflows on the same test
+windows. A test receipt claims each batch unit before scoring. Learned HYB
+claims the complete matrix before scoring. An interrupted test retains its
+claim. A repeated batch command skips completed units.
 
 ```shell
-python scripts/analysis/analyze_paper_results.py --run runs/batch
+python -m scripts.reconciliation.batch evaluate --run runs/paper/batch --all --device cuda --confirm-selection-frozen
+python -m scripts.reconciliation.learned_hyb.evaluate evaluate --run runs/paper/learned_hyb --confirm-selection-frozen
 ```
 
-It computes aggregation over seed losses, paired comparisons, rank summaries
-and timing tables from the batch formats. The HYB rows in these comparisons
-use equal-weight HYB. The learned workflow instead writes its own accuracy,
-coherence, same-setting comparisons against zero penalty and manifest in
-`runs/learned_hyb/test/`.
+## 4. Build the paper summaries
+
+```shell
+python -m scripts.reconciliation.report accuracy --run runs/paper
+```
+
+`runs/paper/report/` contains seed and setting metrics, the 19-method mean
+ranks, the paired anchor and direct-map comparisons, and the HYBN accuracy and
+coherence curves. The main accuracy table and ranking use HYBN at zero penalty.
+The budget summaries include the validation and test feasibility counts.
+Both-metric improvements count settings in the anchor and baseline comparisons
+and paired fits in the HYBN curves.
+Both comparison workflows average per-seed metrics before computing
+setting-level relative reductions. The HYBN curves instead average paired
+seed-level changes versus the corresponding zero-penalty result.
+
+For deployment costs, run the timing commands after scoring. The timing
+routine warms up with three full passes and measures seven full passes at
+batch size up to 128. It uses one host thread and excludes file reads and
+checkpoint loading. Each hybrid pass includes input feature and layer
+allocation computation, the learned anchor, and host/device transfers.
+
+```shell
+python -m scripts.reconciliation.batch timing --run runs/paper/batch --all --device cuda --methods BU BUL BUN TD TDL TDN MO-L1 MO-L2 ols wls_var wls_struct mint_shrink RF LightGBM Elasso_adapted
+python -m scripts.reconciliation.learned_hyb.timing --run runs/paper/learned_hyb --device cuda
+python -m scripts.reconciliation.report costs --run runs/paper
+```
+
+`costs.csv` records the hardware used for new timings. HYB fitting and search
+costs appear in the HYB row. HYBL and HYBN fitting and search costs cover the
+residual corrections given the precomputed anchor. Use an NVIDIA L40S
+for a hardware-matched GPU measurement. The timings and fitting costs reflect
+your device and runtime. Completed timing entries resume on matching device and hardware. For a new
+hardware measurement, use a separate run.

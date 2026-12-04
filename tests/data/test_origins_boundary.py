@@ -6,8 +6,6 @@ target index is t + H.  Invariants: every origin has a full context (t >= L-1),
 no target crosses a split boundary, and the three segments stay ordered.
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -16,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.data.datasets import SplitOrigins, _enumerate_origins, _exclude_imputed_origins, assert_imputed_exclusion_invariants, assert_split_invariants
 

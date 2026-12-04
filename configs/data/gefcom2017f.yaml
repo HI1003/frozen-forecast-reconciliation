@@ -36,11 +36,3 @@ val_frac: 0.1
 # Dense rolling origins avoid aliasing the 24-hour and 168-hour calendar cycles.
 origin_stride: {train: 1, val: 1, test: 1}
 nonneg: true
-
-head_train:
-  lr: 1.0e-3
-  batch_size: 128
-  max_epochs: 200
-  patience: 30
-  hidden: [256, 128]
-  dropout: 0.1

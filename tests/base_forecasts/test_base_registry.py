@@ -7,15 +7,13 @@ would produce a table that looks like evidence about GEFCom contamination when
 it is nothing of the kind.
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.base_forecasts.registry import BASE_MODELS, MAIN_BASES, SENSITIVITY_BASES, check_base_dataset, get_base
 

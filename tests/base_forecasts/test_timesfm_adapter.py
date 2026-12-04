@@ -7,8 +7,6 @@ check that the adapter enforces that identity and the output geometry instead
 of trusting an undocumented internal convention.
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -17,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.base_forecasts.timesfm25 import Q50_INDEX, _forecast_batch, compiled_max_context, context_padding_info
 

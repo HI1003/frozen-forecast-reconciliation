@@ -6,13 +6,6 @@ the only way to atomically replace the source file.
 """
 from __future__ import annotations
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from pathlib import Path as _ProjectPath
-import sys as _project_sys
-_PROJECT_ROOT = _ProjectPath(__file__).resolve().parents[2]
-_project_sys.path.insert(0, str(_PROJECT_ROOT))
-from src.support.paths.project import project_file
-
 
 import argparse
 import hashlib
@@ -30,7 +23,7 @@ import pandas as pd
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.data.hierarchy import Hierarchy, coherent_actuals, load_hierarchy
 
@@ -51,7 +44,7 @@ class ValidatedFrame:
 
 def _file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with project_file(path).open("rb") as handle:
+    with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
@@ -110,7 +103,7 @@ def _validate_frame(
     timestamp_col: str,
     freq: str,
 ) -> ValidatedFrame:
-    frame = pd.read_csv(project_file(path), dtype={timestamp_col: "string"})
+    frame = pd.read_csv(path, dtype={timestamp_col: "string"})
     expected_columns = [timestamp_col] + hierarchy.node_names
     actual_columns = frame.columns.tolist()
     if actual_columns != expected_columns:
@@ -197,9 +190,9 @@ def _validate_frame(
 
 
 def _write_candidate(frame: pd.DataFrame, path: Path, *, mode: int) -> None:
-    with project_file(path).open("w", encoding="utf-8", newline="") as handle:
+    with path.open("w", encoding="utf-8", newline="") as handle:
         frame.to_csv(
-            project_file(handle),
+            handle,
             index=False,
             lineterminator="\n",
             float_format="%.17g",
@@ -215,7 +208,7 @@ def _fsync_directory(path: Path) -> None:
     if os.name == 'nt':
         return
     flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    descriptor = project_file(os).open(path, flags)
+    descriptor = os.open(path, flags)
     try:
         os.fsync(descriptor)
     finally:
@@ -239,7 +232,7 @@ def rebuild_aggregate_columns(
     """
     target = Path(csv_path).resolve()
     hierarchy_dir = Path(data_dir).resolve()
-    if not project_file(target).is_file():
+    if not target.is_file():
         raise FileNotFoundError(target)
     hierarchy = load_hierarchy(hierarchy_dir)
     aggregate_idx = np.asarray(hierarchy.agg_idx, dtype=np.int64)
@@ -247,14 +240,14 @@ def rebuild_aggregate_columns(
     bottom_names = [hierarchy.node_names[i] for i in hierarchy.bottom_idx]
 
     before_file_sha = _file_sha256(target)
-    before_mode = stat.S_IMODE(project_file(target).stat().st_mode)
+    before_mode = stat.S_IMODE(target.stat().st_mode)
     before = _validate_frame(
         target, hierarchy, timestamp_col=timestamp_col, freq=freq
     )
     excluded, excluded_positions = _parse_excluded_rows(
         excluded_imputed_timestamps,
         before.timestamps,
-        where=str(project_file(target)),
+        where=str(target),
     )
     excluded_bottom_before = before.bottom[excluded_positions].copy()
 
@@ -316,7 +309,7 @@ def rebuild_aggregate_columns(
         report = {
             "schema_version": 1,
             "mode": "write" if write else "check",
-            "target": str(project_file(target)),
+            "target": str(target),
             "rows": int(before.values.shape[0]),
             "hierarchy": {
                 "total_nodes": hierarchy.n,
@@ -368,12 +361,12 @@ def rebuild_aggregate_columns(
         json.dumps(report, allow_nan=False)
         return report
     finally:
-        if project_file(candidate_path).exists():
+        if candidate_path.exists():
             candidate_path.unlink()
 
 
 def _resolve_from_config(config_path: Path) -> tuple[dict, Path, Path]:
-    config = yaml.safe_load(project_file(config_path).read_text(encoding="utf-8"))
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         raise ValueError(f"{config_path}: configuration must be a mapping")
     data_dir = Path(config["data_dir"])
@@ -394,7 +387,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument(
         "--config",
-        default=str(project_file(ROOT / "configs" / "gefcom2017f.yaml")),
+        default=str((ROOT / "configs" / "data" / "gefcom2017f.yaml")),
         help="dataset YAML (default: configs/data/gefcom2017f.yaml)",
     )
     parser.add_argument(

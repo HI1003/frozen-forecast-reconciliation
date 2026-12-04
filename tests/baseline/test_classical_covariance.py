@@ -2,13 +2,13 @@
 import unittest
 from unittest.mock import patch
 import numpy as np
-from src.baseline.classical import shrunk_covariance, _shrunk_covariance_reference, _projection
+from src.reconciliation.baseline.classical import shrunk_covariance, _shrunk_covariance_reference, _projection
 
 
 class CovarianceParity(unittest.TestCase):
     def test_prediction_parity_with_nonnegative_projection(self):
         from src.data.hierarchy import Hierarchy
-        from src.baseline.classical import reconcile_classical
+        from src.reconciliation.baseline.classical import reconcile_classical
         S=np.array([[1,1],[1,1],[1,0],[0,1],[1,0],[0,1]],dtype=float)
         h=Hierarchy(node_names=['t','a','a1','a2','b1','b2'],S=S,
             level_index=dict(top=np.array([0]),middle1=np.array([1]),middle2=np.array([2,3]),bottom=np.array([4,5])))
@@ -33,7 +33,7 @@ class CovarianceParity(unittest.TestCase):
         original=np.einsum;shapes=[]
         def inspect(spec,*args,**kw):
             result=original(spec,*args,**kw);shapes.append(result.shape);return result
-        with patch('src.baseline.classical.np.einsum',side_effect=inspect):
+        with patch('src.reconciliation.baseline.classical.np.einsum',side_effect=inspect):
             shrunk_covariance(np.random.default_rng(1).normal(size=(60,19)))
         self.assertEqual(len(shapes),5)
         self.assertTrue(all(s[1]<=4 for s in shapes))

@@ -5,8 +5,6 @@ tests check metric arithmetic and edge cases, not model training, tensor
 execution, saved-test reevaluation or whole-environment reproduction.
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import ast
 from pathlib import Path
@@ -22,7 +20,7 @@ FUNCTIONS = {
     "wape", "seasonal_period", "mase_scale", "level_metrics",
     "coherence_scale", "coherence_nmae",
 }
-tree = ast.parse((project_file(ROOT / "src/metrics.py")).read_text(encoding="utf-8"))
+tree = ast.parse(((ROOT / "src/reconciliation/evaluation/metrics.py")).read_text(encoding="utf-8"))
 nodes = [node for node in tree.body if (
     isinstance(node, ast.FunctionDef) and node.name in FUNCTIONS
 ) or (
@@ -32,7 +30,7 @@ nodes = [node for node in tree.body if (
     )
 )]
 namespace = {"np": np, "Hierarchy": Hierarchy, "LEVEL_NAMES": LEVEL_NAMES}
-exec(compile(ast.Module(body=nodes, type_ignores=[]), "src/metrics.py", "exec"), namespace)
+exec(compile(ast.Module(body=nodes, type_ignores=[]), "src/reconciliation/evaluation/metrics.py", "exec"), namespace)
 
 
 class ManuscriptMetricContracts(unittest.TestCase):

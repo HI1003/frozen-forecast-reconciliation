@@ -1,7 +1,5 @@
 """Tests for the aggregate-row coherence metric (dilution fix)."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -10,10 +8,10 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.data.hierarchy import Hierarchy
-from src.evaluation.metrics import coherence_nmae, coherence_scale
+from src.reconciliation.evaluation.metrics import coherence_nmae, coherence_scale
 
 
 def _hier(m: int) -> Hierarchy:

@@ -12,7 +12,7 @@ forecasts are the median (0.5 quantile), matching the TimesFM adapter.
 
 There is deliberately NO silent checkpoint fallback: if the requested weights
 fail to load, the run aborts.  Substituting a different model would produce a
-.npz labelled with the wrong base and silently break the RQ-D comparison.
+.npz labelled with the wrong base and silently break the cross-base comparison.
 
 API contract (verified 2026-07-24 against amazon-science/chronos-forecasting):
 `predict_quantiles` takes `inputs=` (a list of 1D tensors or a batch tensor)
@@ -21,7 +21,7 @@ vs a per-task tensor list whose univariate entries are shaped `(1, H, Q)`), so
 `_predict_quantile_batch` normalizes both to a `(B, H)` float array.  Older
 releases with `context=` are handled by fallback.
 After installing, verify the contract before a full run:
-`python scripts/checks/check_base_forecasts.py --config configs/data/walmart.yaml
+`python scripts/base_forecasts/check.py --config configs/data/walmart.yaml
 --base chronos2 --level api`.
 
 Memory: contexts are built and released per origin chunk (streaming), so peak
@@ -49,7 +49,7 @@ def load_pipeline(model_id: str, device: str, revision: str | None = None):
     except ImportError as e:  # pragma: no cover
         raise ImportError(
             "pip install chronos-forecasting (see requirements.txt); then run "
-            "scripts/checks/check_base_forecasts.py --config configs/data/walmart.yaml "
+            "scripts/base_forecasts/check.py --config configs/data/walmart.yaml "
             "--base chronos2 --level api"
         ) from e
     return BaseChronosPipeline.from_pretrained(

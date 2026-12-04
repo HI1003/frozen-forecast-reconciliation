@@ -1,7 +1,5 @@
 """OPT-001: one HYBN-epsilon rule at epoch and weight-decay levels."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import math
 import sys
@@ -9,9 +7,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
-from src.training.model_selection import info_selection_key, selection_key
+from src.reconciliation.training.model_selection import info_selection_key, selection_key
 
 
 class TestSelectionKey(unittest.TestCase):

@@ -1,7 +1,5 @@
 """Algebraic and numerical guards for the seven classical strategies."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -12,10 +10,10 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.data.hierarchy import Hierarchy
-from src.baseline.classical import CLASSICAL_METHODS, _projection, reconcile_classical, prepare_projection
+from src.reconciliation.baseline.classical import CLASSICAL_METHODS, _projection, reconcile_classical, prepare_projection
 
 
 def _hierarchy():
@@ -131,7 +129,7 @@ class TestClassicalProjection(unittest.TestCase):
                 with ExitStack() as stack:
                     for name in ('_weight_matrix','shrunk_covariance','np.linalg.cholesky',
                                  'np.linalg.solve','np.linalg.lstsq'):
-                        stack.enter_context(patch('src.baseline.classical.'+name,
+                        stack.enter_context(patch('src.reconciliation.baseline.classical.'+name,
                             side_effect=AssertionError('preparation repeated during prediction')))
                     actual = np.concatenate([model.predict(forecasts[:5]),model.predict(forecasts[5:])])
                 np.testing.assert_allclose(actual,expected,rtol=1e-11,atol=1e-11)

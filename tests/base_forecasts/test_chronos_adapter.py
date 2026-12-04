@@ -7,15 +7,13 @@ Fake pipelines emulate the pipeline generations the adapter must handle:
   - legacy `context=` keyword (older releases -> TypeError fallback)
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 try:
     import torch

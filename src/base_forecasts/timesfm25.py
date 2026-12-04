@@ -15,7 +15,7 @@ Official API (timesfm 2.0.2):
 `_forecast_batch` re-verifies that identity on every batch rather than trusting
 it, because it is an undocumented internal convention: if a future release
 returns the mean instead, the two main bases would silently stop sharing a
-point statistic and the RQ-D ranking comparison would be meaningless.
+point statistic and the cross-base comparison would be meaningless.
 
 ForecastConfig: normalize_inputs, use_continuous_quantile_head,
 force_flip_invariance and fix_quantile_crossing are on, but
@@ -23,7 +23,7 @@ force_flip_invariance and fix_quantile_crossing are on, but
 whenever the whole context is non-negative, which would violate the workspace
 rule that base forecasts are never truncated (AGENTS.md) and would put a
 non-negativity treatment on one main base and not the other — an avoidable
-confound in exactly the ranking comparison RQ-D asks about.  Non-negativity
+confound in exactly the cross-base comparison.  Non-negativity
 enters only at the reconciliation stage, as it does for Chronos.
 
 `torch_compile` is forwarded to the official wrapper, which is the ONLY place
@@ -117,7 +117,7 @@ def load_model(model_id: str = "google/timesfm-2.5-200m-pytorch",
     except ImportError as e:  # pragma: no cover
         raise ImportError(
             "pip install timesfm==2.0.2 (see requirements.txt); then run "
-            "scripts/checks/check_base_forecasts.py --config configs/data/walmart.yaml "
+            "scripts/base_forecasts/check.py --config configs/data/walmart.yaml "
             "--base timesfm25 --level api"
         ) from e
     import torch

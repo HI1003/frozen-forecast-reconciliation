@@ -24,8 +24,6 @@ Protocol (thesis Chapter 3):
 """
 from __future__ import annotations
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 
 import hashlib
@@ -347,9 +345,9 @@ def assert_split_invariants(o: SplitOrigins, train_end: int, val_end: int, T: in
 
 
 def load_config(path: str | Path) -> dict:
-    with open(project_file(path), "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
-    cfg["_config_path"] = str(project_file(path))
+    cfg["_config_path"] = str(path)
     return cfg
 
 
@@ -359,7 +357,7 @@ def load_dataset(cfg: dict, repo_root: str | Path = ".") -> HTSData:
     hier = load_hierarchy(data_dir)
 
     values_path = data_dir / cfg["values_csv"]
-    df = pd.read_csv(project_file(values_path))
+    df = pd.read_csv(values_path)
     timestamp_col = cfg["timestamp_col"]
     if timestamp_col not in df.columns:
         raise ValueError(f"{values_path}: missing timestamp column {timestamp_col!r}")

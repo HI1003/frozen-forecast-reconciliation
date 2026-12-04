@@ -9,7 +9,6 @@ from pathlib import Path
 
 import numpy as np
 
-from src.support.paths.project import project_file
 
 _PKGS = ("numpy", "scipy", "pandas", "torch", "transformers",
          "chronos-forecasting", "timesfm")
@@ -70,38 +69,16 @@ def repo_state(root: str | Path) -> dict:
     exploratory runs stay possible but are never mistaken for reproducible ones.
     """
     def _git(*args):
-        return subprocess.run(("git", "-C", str(project_file(root))) + args, capture_output=True,
+        return subprocess.run(("git", "-C", str(root)) + args, capture_output=True,
                               text=True, check=True, timeout=15).stdout.strip()
 
     try:
+        if Path(_git("rev-parse", "--show-toplevel")).resolve() != Path(root).resolve():
+            return {"commit": None, "dirty": None}
         return {"commit": _git("rev-parse", "HEAD"),
                 "dirty": bool(_git("status", "--porcelain"))}
     except (OSError, subprocess.SubprocessError):
         return {"commit": None, "dirty": None}
-
-
-def checkpoint_revision(model_id: str) -> str | None:
-    """Hugging Face commit SHA of the locally cached snapshot, if resolvable.
-
-    Tags like `main` move; the SHA is what makes a checkpoint citable.  Resolved
-    from the local cache only, so it never adds a network dependency to a run.
-    """
-    try:
-        from huggingface_hub import snapshot_download
-
-        return Path(snapshot_download(model_id, local_files_only=True)).name
-    except Exception:
-        pass
-    try:
-        from huggingface_hub import constants
-        from huggingface_hub.file_download import repo_folder_name
-
-        ref = (Path(constants.HF_HUB_CACHE)
-               / repo_folder_name(repo_id=model_id, repo_type="model")
-               / "refs" / "main")
-        return project_file(ref).read_text(encoding="utf-8").strip() if project_file(ref).exists() else None
-    except Exception:
-        return None
 
 
 def peak_gpu_mib(device: str) -> float | None:

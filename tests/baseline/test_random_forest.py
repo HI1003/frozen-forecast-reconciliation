@@ -1,7 +1,5 @@
 """RF contracts with deterministic doubles only; no sklearn fit or real data."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import ast
 import copy
@@ -15,7 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from src.baseline import random_forest as rf
+from src.reconciliation.baseline import random_forest as rf
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -73,7 +71,7 @@ class ProtocolAndSelection(unittest.TestCase):
             p = copy.deepcopy(self.p)
             p[key] = value
             path = directory / f"{key}.json"
-            project_file(path).write_text(json.dumps(p), encoding="utf-8")
+            path.write_text(json.dumps(p), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "drift"):
                 rf.load_protocol(path)
 

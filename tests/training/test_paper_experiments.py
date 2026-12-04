@@ -8,8 +8,8 @@ from unittest import TestCase, mock
 
 import numpy as np
 import torch
-from scripts.experiments import paper_protocol as P, experiment_storage as A
-from scripts.experiments import run_paper_experiments as R
+from scripts.reconciliation import protocol as P, storage as A
+from scripts.reconciliation import batch as R
 from src.data.hierarchy import Hierarchy
 
 
@@ -21,41 +21,35 @@ def score(u,**kw):
 
 
 class PaperProtocol(TestCase):
-    budget_architectures = {'walmart': 'w64-l1', 'gefcom2017f': 'w128-l1'}
 
     @classmethod
     def setUpClass(cls):
         cls.grid=P.core_grid()
         cls.rows=[score(u) for u in cls.grid]
-        cls.core=P.select('core',cls.grid,cls.rows)
+        cls.core=P.select(cls.grid,cls.rows)
 
     def test_full_candidate_and_selected_counts(self):
         from collections import Counter
         self.assertEqual(Counter(u['kind'] for u in self.grid),
-            dict(mlp=5832,head=324,rf=324,lightgbm=324,fixed=120,elasso=252))
-        self.assertEqual(len({P.unit_id(u) for u in self.grid}),7176)
-        self.assertEqual(len(self.core['units']),528)
-        penalty=P.extra_grid('penalty',self.core)
-        budget=P.extra_grid('budget',self.core,budget_architectures=self.budget_architectures)
-        self.assertEqual(len(penalty),972);self.assertEqual(len(budget),324)
-        self.assertEqual(len(P.select('penalty',penalty,[score(u) for u in penalty],self.core)['units']),360)
-        self.assertEqual(len(P.select('budget',budget,[score(u) for u in budget],self.core)['units']),108)
+            dict(mlp=3888,head=216,rf=324,lightgbm=324,fixed=108,elasso=252))
+        self.assertEqual(len({P.unit_id(u) for u in self.grid}),5112)
+        self.assertEqual(len(self.core['units']),408)
 
     def test_all_architectures_share_eighteen_complete_validation_cells(self):
         ranks=[r for r in self.core['rankings'] if 'architecture' in r]
-        self.assertEqual(len(ranks),2*6*9)
+        self.assertEqual(len(ranks),2*4*9)
         self.assertTrue(all(len(r['units'])==18 for r in ranks))
         self.assertTrue(all(len({(u['base'],u['lead'],u['seed']) for u in r['units']})==18 for r in ranks))
 
     def test_incomplete_duplicate_unknown_and_denominator_drift_are_rejected(self):
         for rows in (self.rows[:-1],self.rows+self.rows[:1]):
-            with self.assertRaises(ValueError):P.select('core',self.grid,rows)
+            with self.assertRaises(ValueError):P.select(self.grid,rows)
         rows=deepcopy(self.rows);rows[0]['base_val_l1']=3.
-        with self.assertRaisesRegex(ValueError,'denominator'):P.select('core',self.grid,rows)
+        with self.assertRaisesRegex(ValueError,'denominator'):P.select(self.grid,rows)
         rows=deepcopy(self.rows);rows[0]['unit']['method']='unknown'
-        with self.assertRaisesRegex(ValueError,'unknown'):P.select('core',self.grid,rows)
+        with self.assertRaisesRegex(ValueError,'unknown'):P.select(self.grid,rows)
         rows=deepcopy(self.rows);rows[0]['test_used']=True
-        with self.assertRaisesRegex(ValueError,'validation-only'):P.select('core',self.grid,rows)
+        with self.assertRaisesRegex(ValueError,'validation-only'):P.select(self.grid,rows)
 
     def test_mlp_tie_is_earlier_epoch_then_smaller_decay(self):
         u=next(u for u in self.grid if u['kind']=='mlp')
@@ -70,30 +64,6 @@ class PaperProtocol(TestCase):
         for r in rows:r['info']['parameters']=1 if r['unit']['architecture']=='w256-l3' else 100
         self.assertEqual(P.rank_architectures(rows)[0]['architecture'],'w256-l3')
 
-    def test_penalties_hold_new_core_architecture_and_zero_is_reused(self):
-        grid=P.extra_grid('penalty',self.core)
-        for u in grid:self.assertEqual(u['architecture'],self.core['architectures'][u['dataset']+'/HYBN'])
-        s=P.select('penalty',grid,[score(u) for u in grid],self.core)
-        zeros=[u for u in s['units'] if u['method']=='HYBN']
-        self.assertEqual(zeros,[u for u in self.core['units'] if u['method']=='HYBN'])
-        self.assertEqual(set(s['deployable_lambda'].values()),{0.})
-
-    def test_budgets_use_supplied_architectures_and_preserve_percent_names(self):
-        with self.assertRaisesRegex(ValueError, '--legacy-budget-architectures'):
-            P.extra_grid('budget', self.core)
-        grid=P.extra_grid('budget',self.core,budget_architectures=self.budget_architectures)
-        self.assertEqual({u['method'] for u in grid},{'HYBN-eps0.5','HYBN-eps1','HYBN-eps2'})
-        for dataset, architecture in self.budget_architectures.items():
-            self.assertEqual({u['architecture'] for u in grid if u['dataset']==dataset}, {architecture})
-
-    def test_budget_feasibility_dominates_accuracy(self):
-        u=P.extra_grid('budget',self.core,budget_architectures=self.budget_architectures)[0]
-        feasible=score(u,best_val=99.,feasible=True,val_coh_nmae=.4)
-        infeasible=score(u,best_val=.01,feasible=False,val_coh_nmae=.6)
-        self.assertLess(P.inner_key(feasible),P.inner_key(infeasible))
-        worse=score(u,best_val=.001,feasible=False,val_coh_nmae=.7)
-        self.assertLess(P.inner_key(infeasible),P.inner_key(worse))
-
     def test_baseline_shared_selection_ties(self):
         rf=[u for u in self.core['units'] if u['method']=='RF']
         self.assertEqual({u['candidate'] for u in rf},{'sqrt-leaf50'})
@@ -105,8 +75,9 @@ class PaperProtocol(TestCase):
 class PaperLifecycle(TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
-        self.run=Path(self.temp.name)
-        A.write(self.run / 'run.json', {'schema': 2})
+        self.run=Path(self.temp.name)/'runs/paper/batch'
+        self.run.mkdir(parents=True)
+        A.write(self.run / 'run.json', {'schema': 1})
         S=np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
         h=Hierarchy(node_names=['top','mid1','mid2','a','b'],S=S,
             level_index=dict(top=np.array([0]),middle1=np.array([1]),middle2=np.array([2]),bottom=np.array([3,4])))
@@ -118,20 +89,19 @@ class PaperLifecycle(TestCase):
             self.arrays['yhat_'+seg]=self.arrays['ytrue_'+seg]+rng.normal(0,1,(n,5,1))
             self.arrays['origins_'+seg]=np.arange(n)
         self.u=P.unit('walmart','chronos2',1,42,'BUN','mlp',arm='bottom_mlp_residual',
-            architecture='synthetic',hidden=[8],weight_decay=0.,**{'lambda':0.})
+            architecture='synthetic',hidden=[8],weight_decay=0.)
 
     def fit(self,u=None):
-        from src.training import mlp_search_training
+        from src.reconciliation.training import mlp_search_training
         arrays={k:v for k,v in self.arrays.items() if not k.endswith('_test')}
         # A synthetic two-epoch numerical run; public CLI exposes no budget override.
         with mock.patch.dict(mlp_search_training.P['training'],max_epochs=2,patience=2):
             return R.fit_candidate(self.run,u or self.u,self.data,arrays,'cpu')
 
     def freeze(self,u=None):
-        for g in ('core','penalty'):
-            A.freeze(self.run,dict(group=g,units=[u or self.u],test_used=False))
+        A.freeze(self.run,dict(units=[u or self.u],test_used=False))
 
-    def test_run_initialisation_and_optional_budget_file(self):
+    def test_run_initialisation_binds_inputs(self):
         inputs = self.run / 'inputs.json'
         forecasts = self.run / 'reader.npz'
         forecasts.write_bytes(b'synthetic forecast file')
@@ -141,18 +111,10 @@ class PaperLifecycle(TestCase):
         default_run = self.run / 'default'
         default_run.mkdir()
         default = A.initialise(default_run, inputs)
-        self.assertEqual(A.groups(default), ('core', 'penalty'))
-        historical_run = self.run / 'historical'
-        historical_run.mkdir()
-        budget = self.run / 'external-selection.json'
-        ids = PaperProtocol.budget_architectures
-        A.write(budget, {'selected': {d: {'HYBN': {'architecture_id': arch}} for d, arch in ids.items()}})
-        historical = A.initialise(historical_run, inputs, budget_file=budget)
-        self.assertEqual(A.groups(historical), ('core', 'penalty', 'budget'))
-        self.assertEqual(A.verify_run(historical_run)['budget_architectures'], ids)
-        budget.write_text('{}', encoding='utf-8')
+        self.assertEqual(A.verify_run(default_run), default)
+        forecasts.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError, 'changed frozen input'):
-            A.verify_run(historical_run)
+            A.verify_run(default_run)
 
     def test_synthetic_fit_reload_validation_matches_and_test_is_once(self):
         row=self.fit();self.assertEqual(row['info']['epochs_run'],2)
@@ -175,7 +137,7 @@ class PaperLifecycle(TestCase):
 
     def test_invalid_evaluation_command_does_not_close_training(self):
         self.fit();self.freeze()
-        with mock.patch.object(A,'verify_run',return_value={}),mock.patch('sys.argv',
+        with mock.patch.object(A,'verify_run',return_value={}), mock.patch.object(R,'require_joint'), mock.patch.object(R,'ROOT',Path(self.temp.name)), mock.patch('sys.argv',
             ['run_paper_experiments.py','evaluate','--run',str(self.run),'--task','99999','--confirm-selection-frozen']):
             with self.assertRaisesRegex(ValueError,'outside grid'):R.main()
         self.assertFalse((self.run/'test.started.json').exists())
@@ -187,24 +149,24 @@ class PaperLifecycle(TestCase):
 
     def test_frozen_checkpoint_and_selection_tampering_fail(self):
         self.fit();self.freeze();A.frozen_units(self.run,start=True,confirmed=True)
-        (self.run/'core.selection.json').write_text('{}')
+        (self.run/'selection.json').write_text('{}')
         with self.assertRaises((ValueError,KeyError)):A.frozen_units(self.run)
         (A.candidate_dir(self.run,self.u)/'weights.pt').write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'changed candidate'):R.predictor(self.run,self.u,self.data,self.arrays,'cpu')
 
     def test_same_completed_candidate_does_not_train_twice(self):
         first=self.fit()
-        with mock.patch('src.training.mlp_search_training.fit',side_effect=AssertionError('duplicate fit')):
+        with mock.patch('src.reconciliation.training.mlp_search_training.fit',side_effect=AssertionError('duplicate fit')):
             self.assertEqual(self.fit(),first)
 
     def test_elasso_continuation_requires_previous_path_and_preserves_solver(self):
-        from src.baseline.elasso_adapted import prepare,solve
+        from src.reconciliation.baseline.elasso_adapted import prepare,solve
         grid=[u for u in P.core_grid() if u['kind']=='elasso' and (u['dataset'],u['base'],u['lead'])==('walmart','chronos2',1)]
         a,b=grid[:2];self.fit(a);row=self.fit(b)
         folder=A.candidate_dir(self.run,b)
         with np.load(A.candidate_dir(self.run,a)/'coefficients.npz') as z:previous=z['G']
         expected,_=solve(prepare(self.arrays['yhat_train'][:,:,0],self.arrays['ytrue_train'][:,:,0],self.data.hierarchy.S),b['alpha'],previous,
-                         **P.config('baselines/elasso_adapted.json')['solver'])
+                         **P.config('reconciliation/baselines/elasso_adapted.json')['solver'])
         with np.load(folder/'coefficients.npz') as z:np.testing.assert_array_equal(z['G'],expected)
         self.assertTrue(row['info']['converged'])
 
@@ -222,7 +184,7 @@ class PaperLifecycle(TestCase):
         self.assertEqual(loader.call_args.kwargs['segments'],('train','val'))
 
     def test_rf_serialized_bottom_models_preserve_validation_predictions(self):
-        from src.baseline import random_forest as rf
+        from src.reconciliation.baseline import random_forest as rf
         from tests.baseline.test_random_forest import StubForest
         u=P.unit('walmart','chronos2',1,42,'RF','rf',candidate='sqrt-leaf50')
         original=rf.fit_validation
@@ -232,31 +194,3 @@ class PaperLifecycle(TestCase):
         self.assertAlmostEqual(np.abs(pred-self.arrays['ytrue_val'][:,:,0]).mean(),row['info']['selected_val_l1'])
         np.testing.assert_allclose(pred,pred[:,self.data.hierarchy.bottom_idx]@self.data.hierarchy.S.T)
 
-    def test_analysis_keeps_undefined_tests_separate_and_runs_pooled_blocks(self):
-        from scripts.analysis import analyze_paper_results as analysis
-        import pandas as pd
-        rng=np.random.default_rng(41);packed={};origins={};rows=[]
-        methods=list(P.METHODS)+['bottom_mlp_plain','td_features_mlp_plain','allnode_mlp_plain']
-        for d in P.DATASETS:
-            for b,h,_ in P.cells(d,(42,)):
-                cell=(d,b,h);origins[cell]=np.arange(220)
-                for m in methods:
-                    values=rng.uniform(1,4,(2,220));packed[cell+(m,)]=values
-                    rows.append(dict(dataset=d,base=b,lead=h,method=m,level='all',wape=values[0].mean(),mase=values[1].mean()))
-                packed[cell+('BU',)]=packed[cell+('base',)].copy()
-        tests,intervals=analysis.compare_losses(packed,origins)
-        self.assertEqual(len(tests),12*4*(13+90))
-        self.assertTrue(any(r['status']=='undefined_degenerate_variance' and r['reject'] is None for r in tests))
-        with mock.patch.dict(analysis.RANK_PROTOCOL,bootstrap_replicates=19):
-            ranks,pooled,groups=analysis.pooled_ranks(packed,origins,pd.DataFrame(rows))
-        self.assertEqual(ranks.shape,(19,2));self.assertEqual(len(pooled),342*3)
-        self.assertTrue(all(r['family_size']==342 for r in pooled))
-
-    def test_paired_statistics_and_seed_loss_aggregation(self):
-        from scripts.analysis.analyze_paper_results import bootstrap_dataset,RANK_METHODS,contiguous_groups
-        rng=np.random.default_rng(20);x=rng.uniform(1,3,(31,6,2,len(RANK_METHODS)))
-        result=bootstrap_dataset(x,7,50,np.random.default_rng(10))
-        self.assertEqual(result.shape,(50,2,19))
-        np.testing.assert_array_equal(result[:,:,RANK_METHODS.index('base')],1.)
-        decisions={('a','b'):False,('a','c'):True,('b','c'):False}
-        self.assertEqual(contiguous_groups(['a','b','c'],decisions),[(0,1),(1,2)])

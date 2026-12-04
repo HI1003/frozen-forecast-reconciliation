@@ -1,7 +1,5 @@
 """Check canonical anchors, with numerical tolerance for TD share floors (torch required)."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -10,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 try:
     import torch
@@ -22,7 +20,7 @@ except ImportError:  # pragma: no cover
 @unittest.skipUnless(TORCH, "torch not installed")
 class TestHeadInitialization(unittest.TestCase):
     def setUp(self):
-        from src.strategies import build_strategy
+        from src.reconciliation.strategies import build_strategy
         from src.data.hierarchy import Hierarchy
         self.build_head = build_strategy
         rng = np.random.default_rng(0)
@@ -66,12 +64,6 @@ class TestHeadInitialization(unittest.TestCase):
         self._assert_matches_direct("TDL", "TD")
         self._assert_matches_direct("TDN", "TD")
 
-    def test_hybl_starts_at_hyb(self):
-        self._assert_matches_direct("HYBL", "HYB")
-
-    def test_hybn_starts_at_hyb(self):
-        self._assert_matches_direct("HYBN", "HYB")
-
     def test_td_zero_denominator_fallback(self):
         """All-zero bottom base -> uniform allocation, for TD and learned TD alike."""
         x = self.x.clone()
@@ -108,7 +100,7 @@ class TestHeadInitialization(unittest.TestCase):
 
 
     def test_cpu_state_snapshot_rehydrates_identical_predictions(self):
-        from scripts.experiments.experiment_storage import cpu_state_dict as _cpu_state_dict
+        from scripts.reconciliation.storage import cpu_state_dict as _cpu_state_dict
 
         source = self._make("BUL")
         with torch.no_grad():

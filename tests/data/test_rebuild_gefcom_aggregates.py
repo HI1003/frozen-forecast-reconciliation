@@ -1,8 +1,6 @@
 """Tests for the deterministic, atomic GEFCom aggregate repair utility."""
 from __future__ import annotations
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 
 import contextlib
@@ -20,7 +18,7 @@ import pandas as pd
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT / "scripts")))
+sys.path.insert(0, str((ROOT / "scripts")))
 
 import scripts.data.rebuild_gefcom_aggregates as repair  # noqa: E402
 
@@ -41,7 +39,7 @@ class ToyRepairFiles:
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.data_dir = self.root / "Data" / "Toy"
-        project_file(self.data_dir).mkdir(parents=True)
+        self.data_dir.mkdir(parents=True)
         self.csv_path = self.data_dir / "values.csv"
         self.config_path = self.root / "toy.yaml"
         self.timestamps = pd.date_range("2020-01-01", periods=8, freq="h")
@@ -65,7 +63,7 @@ class ToyRepairFiles:
             "bottom_nodes": ["b1", "b2"],
             "node_order": NODE_NAMES,
         }
-        (project_file(self.data_dir / "hierarchy_info.json")).write_text(
+        ((self.data_dir / "hierarchy_info.json")).write_text(
             json.dumps(info), encoding="utf-8"
         )
         pd.DataFrame({
@@ -73,7 +71,7 @@ class ToyRepairFiles:
             "Middle1": ["A", "A"],
             "Middle2": ["A1", "A2"],
             "Bottom": ["b1", "b2"],
-        }).to_csv(project_file(self.data_dir / "hierarchy.csv"), index=False)
+        }).to_csv((self.data_dir / "hierarchy.csv"), index=False)
         np.savetxt(self.data_dir / "sum_matrix.csv", S, delimiter=",", fmt="%.1f")
 
     def _write_values(self):
@@ -86,7 +84,7 @@ class ToyRepairFiles:
         # Every aggregate column is wrong, while the canonical bottoms remain valid.
         frame.loc[:, NODE_NAMES[:4]] += np.array([100.0, 50.0, 25.0, 10.0])
         frame.insert(0, "timestamp", self.timestamps.astype(str))
-        frame.to_csv(project_file(self.csv_path), index=False)
+        frame.to_csv(self.csv_path, index=False)
 
     def _write_config(self):
         config = {
@@ -96,7 +94,7 @@ class ToyRepairFiles:
             "freq": "h",
             "excluded_imputed_timestamps": [self.dst_timestamp],
         }
-        project_file(self.config_path).write_text(yaml.safe_dump(config), encoding="utf-8")
+        self.config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
 
     def run(self, *, write=False):
         return repair.rebuild_aggregate_columns(
@@ -117,13 +115,13 @@ class TestRebuildGefcomAggregates(unittest.TestCase):
         self.files.cleanup()
 
     def test_default_cli_is_non_mutating_and_emits_json(self):
-        before = project_file(self.files.csv_path).read_bytes()
+        before = self.files.csv_path.read_bytes()
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
             repair.main(["--config", str(self.files.config_path)])
         report = json.loads(stdout.getvalue())
 
-        self.assertEqual(project_file(self.files.csv_path).read_bytes(), before)
+        self.assertEqual(self.files.csv_path.read_bytes(), before)
         self.assertEqual(report["mode"], "check")
         self.assertFalse(report["replacement_performed"])
         self.assertTrue(report["content_changed"])
@@ -141,10 +139,10 @@ class TestRebuildGefcomAggregates(unittest.TestCase):
             report["file_sha256"]["before"],
             report["file_sha256"]["target_after_run"],
         )
-        self.assertFalse(list(project_file(self.files.data_dir).glob("*.candidate")))
+        self.assertFalse(list(self.files.data_dir.glob("*.candidate")))
 
     def test_write_is_atomic_bottom_preserving_and_idempotent(self):
-        original = pd.read_csv(project_file(self.files.csv_path))
+        original = pd.read_csv(self.files.csv_path)
         original_bottom = original[["b1", "b2"]].to_numpy(np.float64)
         original_timestamps = original["timestamp"].astype(str).to_numpy()
         calls = []
@@ -161,7 +159,7 @@ class TestRebuildGefcomAggregates(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][0].parent, self.files.csv_path.parent)
         self.assertEqual(calls[0][1], self.files.csv_path)
-        repaired = pd.read_csv(project_file(self.files.csv_path))
+        repaired = pd.read_csv(self.files.csv_path)
         np.testing.assert_array_equal(
             repaired["timestamp"].astype(str).to_numpy(), original_timestamps
         )
@@ -176,18 +174,18 @@ class TestRebuildGefcomAggregates(unittest.TestCase):
             original.loc[3, ["b1", "b2"]].to_numpy(np.float64),
         )
 
-        bytes_after_first = project_file(self.files.csv_path).read_bytes()
+        bytes_after_first = self.files.csv_path.read_bytes()
         second = self.files.run(write=True)
         self.assertFalse(second["content_changed"])
         self.assertFalse(second["replacement_performed"])
         self.assertTrue(second["validation"]["idempotent_bytes"])
-        self.assertEqual(project_file(self.files.csv_path).read_bytes(), bytes_after_first)
+        self.assertEqual(self.files.csv_path.read_bytes(), bytes_after_first)
         self.assertEqual(
             second["file_sha256"]["before"], second["file_sha256"]["after"]
         )
 
     def test_rejects_schema_drift_irregular_time_and_negative_values(self):
-        valid = pd.read_csv(project_file(self.files.csv_path))
+        valid = pd.read_csv(self.files.csv_path)
         cases = []
 
         reordered = valid[["timestamp", "A", "T", "A1", "A2", "b1", "b2"]]
@@ -202,12 +200,12 @@ class TestRebuildGefcomAggregates(unittest.TestCase):
 
         for frame, message in cases:
             with self.subTest(message=message):
-                frame.to_csv(project_file(self.files.csv_path), index=False)
-                before = project_file(self.files.csv_path).read_bytes()
+                frame.to_csv(self.files.csv_path, index=False)
+                before = self.files.csv_path.read_bytes()
                 with self.assertRaisesRegex(ValueError, message):
                     self.files.run(write=True)
-                self.assertEqual(project_file(self.files.csv_path).read_bytes(), before)
-                self.assertFalse(list(project_file(self.files.data_dir).glob("*.candidate")))
+                self.assertEqual(self.files.csv_path.read_bytes(), before)
+                self.assertFalse(list(self.files.data_dir.glob("*.candidate")))
 
 
 if __name__ == "__main__":

@@ -3,19 +3,12 @@
 Usage:  python scripts/data/validate_data.py --config configs/data/walmart.yaml
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from pathlib import Path as _ProjectPath
-import sys as _project_sys
-_PROJECT_ROOT = _ProjectPath(__file__).resolve().parents[2]
-_project_sys.path.insert(0, str(_PROJECT_ROOT))
-from src.support.paths.project import project_file
-
 import argparse
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.data.datasets import SPLIT_PROTOCOL, assert_regular_time_grid, load_config, load_dataset
 from src.data.hierarchy import LEVEL_NAMES

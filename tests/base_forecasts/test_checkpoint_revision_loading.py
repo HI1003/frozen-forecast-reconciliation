@@ -1,7 +1,5 @@
 """Official adapter calls must receive the registry's immutable HF revision."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -10,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 from src.base_forecasts.registry import BASE_MODELS
 from src.base_forecasts.chronos2 import load_pipeline

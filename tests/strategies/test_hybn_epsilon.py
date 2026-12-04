@@ -1,7 +1,5 @@
 """Scale and unit checks for the HYBN-epsilon Lagrangian (torch required)."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import sys
 import unittest
@@ -10,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
 try:
     import torch
@@ -22,7 +20,7 @@ except ImportError:  # pragma: no cover
 @unittest.skipUnless(TORCH, "torch not installed")
 class TestHYBNEpsilonScale(unittest.TestCase):
     def setUp(self):
-        from src.training.losses import _epsilon_lagrangian, _normalized_constraint
+        from src.reconciliation.training.losses import _epsilon_lagrangian, _normalized_constraint
         self.lagrangian = _epsilon_lagrangian
         self.constraint = _normalized_constraint
 
@@ -53,69 +51,33 @@ class TestHYBNEpsilonScale(unittest.TestCase):
         self.assertAlmostEqual(residual, 0.01)
         self.assertAlmostEqual(residual, scaled)
 
-    def test_epsilon_training_smoke_reports_consistent_metadata(self):
-        from src.data.hierarchy import Hierarchy
-        from src.training.head_training import HeadTrainConfig, train_head
-        from src.evaluation.prediction import apply_head
+    def test_budget_training_uses_supplied_learned_bottom_anchor(self):
+        from scripts.reconciliation.learned_hyb.fit import fit_residual, residual_model
+        from src.reconciliation.evaluation.metrics import coherence_nmae, coherence_scale
+        from scripts.reconciliation.learned_hyb.fit import hierarchy
 
-        S = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
-        hier = Hierarchy(
-            node_names=["T", "M1", "M2", "b0", "b1"],
-            S=S,
-            level_index={
-                "top": np.array([0]),
-                "middle1": np.array([1]),
-                "middle2": np.array([2]),
-                "bottom": np.array([3, 4]),
-            },
-        )
+        summing = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
         rng = np.random.default_rng(3)
-        bottom = rng.uniform(1.0, 5.0, size=(24, 2))
-        ytrue = bottom @ S.T
-        yhat = ytrue + rng.normal(0.0, 0.2, size=ytrue.shape)
-        yhat[:, 0] += 1.0  # ensure the relaxed input starts incoherent
-        cfg = HeadTrainConfig(
-            hidden=(8, 4), dropout=0.0, batch_size=8, max_epochs=2,
-            patience=2, eps_target=0.05, dual_rho=1.0, seed=7,
-        )
-        head, info = train_head(
-            "HYBN", hier, yhat[:16], ytrue[:16], yhat[16:], ytrue[16:],
-            nonneg=True, cfg=cfg,
-        )
-        self.assertIn("lambda", info)
-        self.assertIn("selected_lambda", info)
-        self.assertGreaterEqual(info["lambda"], 0.0)
-        self.assertTrue(np.isfinite(info["val_coh_nmae"]))
-        for key in ("selected_train_l1", "selected_val_l1",
-                    "best_epoch", "epochs_run"):
-            self.assertIn(key, info)
-        self.assertTrue(np.isfinite(info["selected_train_l1"]))
-        self.assertTrue(np.isfinite(info["selected_val_l1"]))
-        self.assertEqual(info["epochs"], info["best_epoch"])
-        self.assertLessEqual(info["best_epoch"], info["epochs_run"])
-        selected_train = apply_head(head, yhat[:16])
-        selected_val = apply_head(head, yhat[16:])
-        self.assertAlmostEqual(
-            info["selected_train_l1"],
-            float(np.abs(selected_train - ytrue[:16]).mean()), places=5,
-        )
-        self.assertAlmostEqual(
-            info["selected_val_l1"],
-            float(np.abs(selected_val - ytrue[16:]).mean()), places=5,
-        )
-        self.assertAlmostEqual(info["best_val"], info["selected_val_l1"], places=5)
-
-        _, direct_info = train_head(
-            "BU", hier, yhat[:16], ytrue[:16], yhat[16:], ytrue[16:],
-            nonneg=True, cfg=cfg,
-        )
-        self.assertEqual(direct_info["epochs"], 0)
-        self.assertEqual(direct_info["best_epoch"], 0)
-        self.assertEqual(direct_info["epochs_run"], 0)
-        self.assertTrue(np.isfinite(direct_info["best_val"]))
-        self.assertTrue(np.isfinite(direct_info["selected_train_l1"]))
-        self.assertTrue(np.isfinite(direct_info["selected_val_l1"]))
-
-
-if __name__ == "__main__":
-    unittest.main()
+        bottom = rng.uniform(1., 5., (24, 2))
+        truth = bottom @ summing.T
+        raw = truth + rng.normal(0., 0.2, truth.shape)
+        raw[:, 0] += 1.0
+        learned_bottom = (bottom * 1.1).astype(np.float32)
+        arrays = dict(S=summing, bottom_idx=np.array([3, 4]), level_codes=np.array([0, 1, 2, 3, 3]),
+                      node_names=np.array(['T', 'M1', 'M2', 'b0', 'b1']), raw_train=raw[:16],
+                      raw_val=raw[16:], y_train=truth[:16], y_val=truth[16:])
+        anchor = dict(train=learned_bottom[:16], val=learned_bottom[16:])
+        unit = dict(head='HYBN', mode='budget', value='0.20', seed=42, decay=0.)
+        config = dict(dropout=0., learning_rate=.001, patience=2, max_epochs=2, batch_size=8)
+        state, info = fit_residual(arrays, anchor, unit, config, (8, 4),
+                                   dict(rho=10., lambda_max=100.), device='cpu')
+        head = residual_model(arrays, unit, config, (8, 4), 'cpu')
+        head.load_state_dict(state, strict=True)
+        head.eval()
+        with torch.inference_mode():
+            pred = head(torch.as_tensor(raw[16:], dtype=torch.float32), torch.as_tensor(anchor['val'])).numpy()
+        tree = hierarchy(arrays)
+        self.assertAlmostEqual(np.abs(pred-truth[16:]).mean(), info['val_mae'], places=5)
+        actual = coherence_nmae(pred, tree, coherence_scale(truth[:16], tree))
+        self.assertAlmostEqual(actual, info['val_coherence_pct'], places=5)
+        self.assertEqual(info['feasible'], actual <= .20)

@@ -11,8 +11,6 @@ from pathlib import Path
 
 import numpy as np
 
-from src.support.paths.project import project_file
-from src.support.paths.forecasts import base_forecast_path as _base_forecast_path, resolve_base_path
 from src.support.runtime.environment import env_report
 from src.base_forecasts.registry import BASE_MODELS
 from src.data.datasets import SPLIT_PROTOCOL, HTSData, SplitOrigins, targets_for_origins
@@ -65,19 +63,6 @@ def check_forecast_block(arr: np.ndarray, expected_shape: tuple[int, ...], *,
         )
 
 
-def base_forecast_path(root: str | Path, dataset: str, base: str) -> Path:
-    return _base_forecast_path(root, 'main', dataset, base)
-
-
-def save_base_forecasts(path: str | Path, payload: dict, meta: dict) -> None:
-    path = Path(path)
-    project_file(path.parent).mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(project_file(path), **payload)
-    project_file(path.with_suffix(".meta.json")).write_text(
-        json.dumps(meta, indent=2, default=str), encoding="utf-8"
-    )
-
-
 def _check_base_identity(meta: dict, base: str, path: Path, dataset: str) -> None:
     """The file must be the forecasts of the base the caller asked for.
 
@@ -89,14 +74,13 @@ def _check_base_identity(meta: dict, base: str, path: Path, dataset: str) -> Non
         raise ValueError(
             f"{path.name}: metadata base '{meta.get('base')}' != requested '{base}'"
         )
-    allowed_names = {f"{dataset}_{base}.npz"}  # sealed historical filename
-    experiment_id = meta.get('experiment_id')
-    if experiment_id is not None:
-        allowed_names.add(_base_forecast_path(Path('.'), experiment_id, dataset, base).name)
-    if path.name not in allowed_names:
+    if path.name != f"{dataset}_{base}.npz":
         raise ValueError(
             f"{path.name}: filename does not match dataset '{dataset}' and base '{base}'"
         )
+    if tuple(p.name for p in path.parents[2:4]) == ('base_forecasts', 'runs'):
+        if path.parent.name != dataset or path.parents[1].name != meta.get('experiment_id'):
+            raise ValueError(f'{path}: dataset or experiment directory disagrees with metadata')
     if meta.get("point_statistic") != "q50":
         raise ValueError(
             f"{path.name}: point_statistic '{meta.get('point_statistic')}' != 'q50'; "
@@ -114,6 +98,8 @@ def _check_base_identity(meta: dict, base: str, path: Path, dataset: str) -> Non
         raise ValueError(
             f"{path.name}: role '{meta.get('role')}' != registry role '{spec.role}'"
         )
+    if meta.get("checkpoint_revision") != spec.revision:
+        raise ValueError(f"{path.name}: checkpoint revision differs from the registry")
 
 
 def load_base_forecasts(path: str | Path, data: HTSData, base: str,
@@ -134,7 +120,7 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
     When supplied, `leads` selects one-based horizons in the requested order
     after checking the complete stored blocks.
     """
-    path = resolve_base_path(path)
+    path = Path(path)
     if origins is None:
         origins = data.origins()
     unknown = set(segments) - {"train", "val", "test"}
@@ -142,16 +128,16 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
         raise ValueError(f"unknown segments {sorted(unknown)}")
 
     meta_path = path.with_suffix(".meta.json")
-    if not project_file(meta_path).exists():
+    if not meta_path.exists():
         raise FileNotFoundError(f"{path}: metadata sidecar {meta_path.name} is missing")
-    meta = json.loads(project_file(meta_path).read_text(encoding="utf-8"))
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
     _check_base_identity(meta, base, path, data.name)
     stored_protocol = meta.get("split_protocol")
     if stored_protocol != SPLIT_PROTOCOL:
         raise ValueError(
             f"{path.name}: split_protocol '{stored_protocol}' != '{SPLIT_PROTOCOL}'. "
             "This file predates the strict 80/10/10 protocol; regenerate it with "
-            "scripts/experiments/generate_base_forecasts.py."
+            "scripts/base_forecasts/generate.py."
         )
     if meta.get("dataset") != data.name:
         raise ValueError(f"{path.name}: dataset '{meta.get('dataset')}' != '{data.name}'")
@@ -198,7 +184,7 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
                 raise ValueError(f"{path.name}: {key} values exceed int64 range")
         return arr.astype(np.int64, copy=False)
 
-    with np.load(project_file(path), allow_pickle=False) as z:
+    with np.load(path, allow_pickle=False) as z:
         for seg in ("train", "val", "test"):
             want = getattr(origins, seg)
             key = f"origins_{seg}"
@@ -236,16 +222,14 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
                 fz[key] = block if lead_indices is None else np.take(block, lead_indices, axis=2)
                 del block
 
-    # Whenever the whole payload is in hand, confirm the sidecar fingerprint
-    # still describes it — otherwise the cheap `stored_base_fingerprint` path
-    # used by later stages could be trusting a stale or hand-edited sidecar.
+    # Verify the full content fingerprint when every segment was requested.
     if digest is not None:
         recomputed = digest.hexdigest()[:32]
         declared = meta.get("fingerprint")
         if not declared:
             raise ValueError(
                 f"{path.name}: no `fingerprint` in metadata — this base predates "
-                "the lineage-bound format; regenerate it with step1."
+                "the lineage-bound format; regenerate it with scripts/base_forecasts/generate.py."
             )
         if declared != recomputed:
             raise ValueError(
@@ -282,22 +266,17 @@ def compute_base_fingerprint(arrays: dict) -> str:
     return h.hexdigest()[:32]
 
 
-def stored_base_fingerprint(root: str | Path, dataset: str, base: str) -> str:
-    """The fingerprint step1 recorded, read from the metadata sidecar alone.
+def origin_digest(origins):
+    return hashlib.sha256(np.ascontiguousarray(origins, dtype='<i8').tobytes()).hexdigest()
 
-    Lets step2/step3/step4 bind their outputs to a base without decompressing
-    ~3 GB of train/val arrays just to recompute a hash.  `load_base_forecasts`
-    re-derives and re-checks it whenever it reads all three segments, so the
-    sidecar cannot drift away from the .npz unnoticed.
-    """
-    path = resolve_base_path(base_forecast_path(root, dataset, base).with_suffix(".meta.json"))
-    if not project_file(path).exists():
-        raise FileNotFoundError(f"missing metadata sidecar {path.name}")
-    meta = json.loads(project_file(path).read_text(encoding="utf-8"))
-    fp = meta.get("fingerprint")
-    if not fp:
-        raise ValueError(
-            f"{path.name}: no `fingerprint` — this base predates the lineage-bound "
-            "format; re-run scripts/experiments/generate_base_forecasts.py for it."
-        )
-    return str(fp)
+
+def read_frozen_inputs(path, expected_origins_sha256, *, lead):
+    """Read forecasts only after the scoring receipt has verified the same origins."""
+    with np.load(path, allow_pickle=False) as archive:
+        origins = archive['origins_test']
+        if origin_digest(origins) != expected_origins_sha256:
+            raise ValueError('Timing origins differ from the scored windows')
+        forecasts = archive['yhat_test']
+        if forecasts.ndim != 3 or not 1 <= lead <= forecasts.shape[2]:
+            raise ValueError('Invalid forecast block or lead')
+    return forecasts[:, :, lead-1]

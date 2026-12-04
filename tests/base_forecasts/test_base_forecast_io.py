@@ -8,8 +8,6 @@ different stride, with NaNs baked in, or — the one that would break RQ-D
 outright — from a DIFFERENT base than the filename claims.
 """
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import json
 import shutil
@@ -22,12 +20,19 @@ from types import SimpleNamespace
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_file(ROOT)))
+sys.path.insert(0, str(ROOT))
 
+from src.base_forecasts.registry import get_base
 from src.data.datasets import SPLIT_PROTOCOL, SplitOrigins, targets_for_origins
-from src.support.storage.forecasts import check_forecast_block, compute_base_fingerprint, load_base_forecasts, save_base_forecasts
+from src.support.storage.forecasts import check_forecast_block, compute_base_fingerprint, load_base_forecasts
 
 T, N_NODES, H, L = 400, 5, 4, 20
+
+
+def save_base_forecasts(path, payload, meta):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **payload)
+    path.with_suffix('.meta.json').write_text(json.dumps(meta), encoding='utf-8')
 
 
 def _fake_data():
@@ -63,7 +68,7 @@ def _meta(**over):
     meta = {"dataset": "toy", "base": "chronos2", "model_id": "amazon/chronos-2",
             "role": "main", "split_protocol": SPLIT_PROTOCOL,
             "gradient_updates": 0, "context_len": L, "predict_len": H,
-            "point_statistic": "q50"}
+            "point_statistic": "q50", "checkpoint_revision": get_base("chronos2").revision}
     meta.update(over)
     return meta
 
@@ -182,16 +187,13 @@ class TestLoadBaseForecasts(unittest.TestCase):
             load_base_forecasts(self.path, self.data, "chronos2")
 
     def test_sidecar_that_drifted_from_the_arrays_is_rejected(self):
-        # Guards the cheap `stored_base_fingerprint` path used by later stages:
-        # if the .npz were edited without the sidecar, they would trust a hash
-        # that no longer describes the data.
         self._save(meta=_meta(fingerprint="0" * 32))
         with self.assertRaisesRegex(ValueError, "diverged"):
             load_base_forecasts(self.path, self.data, "chronos2")
 
     def test_metadata_sidecar_records_the_protocol(self):
         self._save()
-        meta = json.loads(project_file(self.path.with_suffix(".meta.json")).read_text(encoding='utf-8'))
+        meta = json.loads(self.path.with_suffix(".meta.json").read_text(encoding='utf-8'))
         self.assertEqual(meta["split_protocol"], SPLIT_PROTOCOL)
         self.assertEqual(meta["gradient_updates"], 0)
 
@@ -234,19 +236,24 @@ class TestBaseIdentity(unittest.TestCase):
             load_base_forecasts(path, self.data, "chronos2")
 
     def test_reader_namespace_matches_its_metadata(self):
-        path = self._save('toy_chronos2__experiment-reader.npz', experiment_id='reader')
+        path = self._save('runs/base_forecasts/reader/toy/toy_chronos2.npz', experiment_id='reader')
         loaded = load_base_forecasts(path, self.data, 'chronos2', segments=('train','val'))
         self.assertIn('yhat_train', loaded)
         self.assertNotIn('yhat_test', loaded)
 
     def test_reader_namespace_cannot_borrow_another_experiment_identity(self):
-        path = self._save('toy_chronos2__experiment-reader.npz', experiment_id='different')
-        with self.assertRaisesRegex(ValueError, 'filename'):
+        path = self._save('runs/base_forecasts/reader/toy/toy_chronos2.npz', experiment_id='different')
+        with self.assertRaisesRegex(ValueError, 'experiment directory'):
             load_base_forecasts(path, self.data, 'chronos2')
 
     def test_wrong_model_id_for_the_registered_base_is_rejected(self):
         path = self._save("toy_chronos2.npz", model_id="autogluon/chronos-2-synth")
         with self.assertRaisesRegex(ValueError, "model_id"):
+            load_base_forecasts(path, self.data, "chronos2")
+
+    def test_checkpoint_revision_is_required(self):
+        path = self._save("toy_chronos2.npz", checkpoint_revision="wrong")
+        with self.assertRaisesRegex(ValueError, "checkpoint revision"):
             load_base_forecasts(path, self.data, "chronos2")
 
     def test_wrong_role_is_rejected(self):

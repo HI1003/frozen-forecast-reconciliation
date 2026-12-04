@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 import numpy as np
 from src.support.storage.locking import lock_file, unlock_file
-from src.support.paths.project import project_file
 from src.support.paths.forecasts import base_forecast_path as _base_forecast_path
 from src.support.runtime.environment import repo_state
 from src.support.storage.forecasts import load_base_forecasts
@@ -47,7 +46,7 @@ def config_fingerprint(cfg: dict) -> str:
     return hashlib.sha256(raw).hexdigest()[:32]
 
 def experiment_root(root: str | Path, experiment_id: str) -> Path:
-    return Path(root) / "results" / "experiments" / validate_experiment_id(experiment_id)
+    return Path(root) / "runs" / "base_forecast_manifests" / validate_experiment_id(experiment_id)
 
 def base_forecast_path(root: str | Path, experiment_id: str,
                        dataset: str, base: str) -> Path:
@@ -83,17 +82,17 @@ def claim_experiment_namespace(root: str | Path, experiment_id: str, cfg: dict,
     exp_root = experiment_root(root, experiment_id)
     manifest_path = exp_root / "experiment.meta.json"
     if create:
-        project_file(exp_root).mkdir(parents=True, exist_ok=True)
-    elif not project_file(manifest_path).exists():
+        exp_root.mkdir(parents=True, exist_ok=True)
+    elif not manifest_path.exists():
         raise FileNotFoundError(
-            f"experiment namespace '{experiment_id}' has no manifest; run step1 first"
+            f"experiment namespace '{experiment_id}' has no manifest; generate frozen forecasts first"
         )
 
     lock_path = exp_root / ".namespace.lock"
-    with project_file(lock_path).open("a+", encoding="utf-8") as lock:
+    with lock_path.open("a+", encoding="utf-8") as lock:
         lock_file(lock)
-        if project_file(manifest_path).exists():
-            manifest = json.loads(project_file(manifest_path).read_text(encoding="utf-8"))
+        if manifest_path.exists():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         elif create:
             manifest = {
                 "schema_version": 1,
@@ -145,11 +144,11 @@ def save_base_artifact(path: str | Path, payload: dict, meta: dict) -> None:
     """Publish a base artifact once; reruns need a new experiment ID."""
     path = Path(path)
     sidecar = path.with_suffix(".meta.json")
-    project_file(path.parent).mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_suffix(".publish.lock")
-    with project_file(lock_path).open("a+", encoding="utf-8") as lock:
+    with lock_path.open("a+", encoding="utf-8") as lock:
         lock_file(lock)
-        if project_file(path).exists() or project_file(sidecar).exists():
+        if path.exists() or sidecar.exists():
             raise FileExistsError(
                 f"{path}: immutable base artifact already exists; choose a new "
                 "experiment_id instead of overwriting it"
@@ -159,7 +158,7 @@ def save_base_artifact(path: str | Path, payload: dict, meta: dict) -> None:
         os.close(fd)
         try:
             np.savez_compressed(
-                project_file(tmp_name), **payload,
+                tmp_name, **payload,
                 artifact_meta_json=np.array(json.dumps(meta, sort_keys=True,
                                                        default=str)),
             )
@@ -174,15 +173,15 @@ def ensure_base_sidecar(path: str | Path) -> Path:
     """Recover a missing sidecar from the already-atomic NPZ metadata record."""
     path = Path(path)
     sidecar = path.with_suffix(".meta.json")
-    if project_file(sidecar).exists():
+    if sidecar.exists():
         return sidecar
-    if not project_file(path).exists():
+    if not path.exists():
         raise FileNotFoundError(path)
     lock_path = path.with_suffix(".publish.lock")
-    with project_file(lock_path).open("a+", encoding="utf-8") as lock:
+    with lock_path.open("a+", encoding="utf-8") as lock:
         lock_file(lock)
-        if not project_file(sidecar).exists():
-            with np.load(project_file(path), allow_pickle=False) as z:
+        if not sidecar.exists():
+            with np.load(path, allow_pickle=False) as z:
                 if "artifact_meta_json" not in z.files:
                     raise ValueError(
                         f"{path}: missing sidecar and embedded metadata; cannot "
@@ -200,7 +199,7 @@ def _metadata(root: str | Path, experiment_id: str, data: HTSData,
     )
     path = base_forecast_path(root, experiment_id, data.name, base)
     sidecar = ensure_base_sidecar(path)
-    meta = json.loads(project_file(sidecar).read_text(encoding="utf-8"))
+    meta = json.loads(sidecar.read_text(encoding="utf-8"))
     checks = {
         "experiment_id": experiment_id,
         "dataset": data.name,

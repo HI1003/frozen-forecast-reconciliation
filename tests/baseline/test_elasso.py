@@ -1,7 +1,5 @@
 """Small synthetic contracts only: no project data, caches or Slurm execution."""
 
-# Resolve the approved project layout while retaining sealed source-path keys.
-from src.support.paths.project import project_file
 
 import json
 from pathlib import Path
@@ -11,7 +9,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import numpy as np
 from scipy.optimize import minimize
-from src.baseline.elasso_adapted import prepare, solve, predict, choose_alpha
+from src.reconciliation.baseline.elasso_adapted import prepare, solve, predict, choose_alpha
 
 
 class ElassoTests(unittest.TestCase):
