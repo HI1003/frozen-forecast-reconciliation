@@ -134,24 +134,33 @@ class CurrentPaperWorkflow(TestCase):
         self.assertEqual(coherence_nmae(pred, hierarchy, 10.), hybrid['coherence_nmae_pct'])
 
     def test_prepared_layer_allocation_preserves_mix_and_uniform_fallback(self):
+        from types import SimpleNamespace
+
+        from scripts.reconciliation.run_bu_td_and_baselines import fixed_prediction
+        from src.reconciliation.baseline.middle_out import prepare_middle_out
         from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
 
         summing = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
         indices = dict(top=[0], middle1=[1], middle2=[2], bottom=[3,4])
+        hierarchy = SimpleNamespace(S=summing, level_index=indices)
         layer = LayerAllocation(summing, indices)
         raw = np.array([[12.,8.,4.,1.,3.], [9.,6.,2.,0.,-1.]])
         expected = np.array([[[3.,2.,1.,1.],[9.,6.,3.,3.]],
                              [[4.5,3.,1.,0.],[4.5,3.,1.,0.]]])
         np.testing.assert_array_equal(layer.components(raw), expected)
-        np.testing.assert_array_equal(layer.middle_out(raw, 'middle1'), expected[:,:,1] @ summing.T)
+        for method, level in (('MO-L1', 1), ('MO-L2', 2)):
+            pred = expected[:,:,level] @ summing.T
+            np.testing.assert_array_equal(prepare_middle_out(method, hierarchy)(raw), pred)
+            data = SimpleNamespace(hierarchy=hierarchy)
+            np.testing.assert_array_equal(fixed_prediction(method, data, raw, raw), pred)
 
 
     def test_learned_preflight_checks_hybrid_shapes_and_coherence_on_validation(self):
         import torch
 
         from scripts.reconciliation.hyb_family import evaluate
-        from scripts.reconciliation.hyb_family.fit import hierarchy, residual_model
-        from scripts.reconciliation.hyb_family.model import make_model
+        from src.reconciliation.training.hyb_family import hierarchy, residual_model
+        from src.reconciliation.strategies.hybrid import build_hyb
         from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
 
         summing = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
@@ -166,7 +175,7 @@ class CurrentPaperWorkflow(TestCase):
         key = evaluate.cell_id(cell)
         weights = evaluate.WEIGHTING | {'datasets': {'walmart': {}}}
         expected = float((arrays['p_val'].mean(axis=-1) @ summing.T).mean())
-        selected, states = [], {'HYB': make_model(arrays).state_dict()}
+        selected, states = [], {'HYB': build_hyb(arrays).state_dict()}
         for head, mode, value in (evaluate.ANCHOR, evaluate.VARIANTS[0],
                                   evaluate.VARIANTS[1], evaluate.VARIANTS[-1]):
             unit = dict(cell, seed=evaluate.PLAN['seeds'][0], head=head, mode=mode, value=value)

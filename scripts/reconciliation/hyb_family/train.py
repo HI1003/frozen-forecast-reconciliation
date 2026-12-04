@@ -15,8 +15,8 @@ RUN = Path(__file__).resolve().parent
 ROOT = RUN.parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.reconciliation.hyb_family.fit import fit_anchor, fit_residual, rank
-from scripts.reconciliation.hyb_family.model import make_model
+from src.reconciliation.training.hyb_family import fit_anchor, fit_residual, rank
+from src.reconciliation.strategies.hybrid import build_hyb
 from scripts.reconciliation.hyb_family.support import atomic_file, cell_id, cells, load_data, load_pair, locked, read, result_record, sha, write, write_csv, write_torch
 from src.reconciliation.strategies.hybrid_weighting import Features
 from src.reconciliation.strategies.hybrid_allocation import LEVELS, LayerAllocation
@@ -179,7 +179,7 @@ def load_checkpoint(row):
 
 
 def anchor_predictions(arrays, row):
-    model = make_model(arrays)
+    model = build_hyb(arrays)
     model.load_state_dict(load_checkpoint(row), strict=True)
     model.eval()
     outputs = {}
@@ -207,7 +207,7 @@ def one_group(phase, index):
     if phase == 'anchor':
         for unit in units(key, seed, 'HYB', 'standard', '0'):
             fit_candidate(unit, input_digest, None,
-                          lambda: fit_anchor(make_model, arrays, seed, unit['decay'], CONFIG,
+                          lambda: fit_anchor(build_hyb, arrays, seed, unit['decay'], CONFIG,
                                              THREADS[dataset], ANCHOR_PARAMETERS[dataset]))
         return
     torch.set_num_threads(2)

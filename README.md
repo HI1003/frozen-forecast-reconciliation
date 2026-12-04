@@ -58,12 +58,22 @@ git -c user.name="Local Reader" -c user.email="reader@example.invalid" commit -m
 
 ## 3. Fit and evaluate the reconciliation strategies
 
-| Methods | Implementation |
+The main comparison includes nine reconciliation strategies, nine baselines,
+and the original unreconciled forecasts. Seven strategies use fitted models.
+
+| Paper methods | Implementation under `src/reconciliation/` |
 | --- | --- |
-| BU, BUL, BUN and TD, TDL, TDN | `src/reconciliation/strategies/bottom_up.py` and `top_down.py` |
-| HYB, HYBL and HYBN | `scripts/reconciliation/hyb_family/` and `src/reconciliation/strategies/hybrid*.py` |
-| MO-L1, MO-L2, OLS, WLS-var, WLS-struct, MinT-shrink, RF, LightGBM and adapted Elasso | `src/reconciliation/baseline/` and `src/reconciliation/strategies/hybrid_allocation.py` |
-| Direct BU and TD mapping controls | `src/reconciliation/ablation/` |
+| BU, BUL, BUN | [`strategies/bottom_up.py`](src/reconciliation/strategies/bottom_up.py) |
+| TD, TDL, TDN | [`strategies/top_down.py`](src/reconciliation/strategies/top_down.py) |
+| HYB, HYBL, HYBN | [`strategies/hybrid.py`](src/reconciliation/strategies/hybrid.py) |
+| MO-L1, MO-L2 | [`baseline/middle_out.py`](src/reconciliation/baseline/middle_out.py) |
+| OLS, WLS-var, WLS-struct, MinT-shrink | [`baseline/classical.py`](src/reconciliation/baseline/classical.py) |
+| Random Forest (RF) | [`baseline/random_forest.py`](src/reconciliation/baseline/random_forest.py) |
+| LightGBM | [`baseline/lightgbm.py`](src/reconciliation/baseline/lightgbm.py) |
+| Adapted Elasso | [`baseline/elasso_adapted.py`](src/reconciliation/baseline/elasso_adapted.py) |
+
+The [direct BU and TD mapping controls](src/reconciliation/ablation/direct_residual.py)
+support the separate parameterization comparisons.
 
 The [reconciliation commands](scripts/README.md#2-fit-and-select-on-validation)
 fit on training origins and select on validation origins. A joint freeze binds

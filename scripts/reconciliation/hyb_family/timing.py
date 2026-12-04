@@ -8,8 +8,8 @@ import torch
 from scripts.reconciliation.freeze_selections import require_joint
 from scripts.reconciliation.hyb_family import train as training
 from scripts.reconciliation.hyb_family.evaluate import feature_transform, row_key
-from scripts.reconciliation.hyb_family.fit import hierarchy, residual_model
-from scripts.reconciliation.hyb_family.model import make_model
+from src.reconciliation.training.hyb_family import hierarchy, residual_model
+from src.reconciliation.strategies.hybrid import build_hyb
 from scripts.reconciliation.storage import read, sha, write
 from src.reconciliation.evaluation.timing import time_passes, verify_timing
 from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
@@ -20,7 +20,7 @@ def predictor(arrays, anchor, row, device):
     tree = hierarchy(arrays)
     features = feature_transform(arrays, tree)
     allocation = LayerAllocation(tree.S, tree.level_index)
-    model = make_model(arrays)
+    model = build_hyb(arrays)
     model.load_state_dict(training.load_checkpoint(anchor), strict=True)
     model.eval().to(device)
     head = None

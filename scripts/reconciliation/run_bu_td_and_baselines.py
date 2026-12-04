@@ -16,6 +16,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from scripts.reconciliation import protocol as P, storage as A
 from scripts.reconciliation.freeze_selections import require_joint
+from src.reconciliation.baseline.middle_out import MIDDLE_OUT_LEVELS, prepare_middle_out
 
 
 def blocks(arrays,lead,segment):
@@ -117,10 +118,8 @@ def fit_candidate(run,u,data,arrays,device,n_jobs=1):
 
 def fixed_prediction(method,data,xt,x):
     if method=='base': return x.copy()  # raw base is never clipped
-    if method in ('MO-L1','MO-L2'):
-        from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
-        allocation = LayerAllocation(data.hierarchy.S, data.hierarchy.level_index)
-        return allocation.middle_out(x, 'middle1' if method == 'MO-L1' else 'middle2')
+    if method in MIDDLE_OUT_LEVELS:
+        return prepare_middle_out(method,data.hierarchy)(x)
     from src.reconciliation.strategies import build_strategy
     from src.reconciliation.evaluation.prediction import apply_head
     return apply_head(build_strategy(method,data.hierarchy,xt).eval(),x)
@@ -170,11 +169,8 @@ def predictor(run,u,data,arrays,device, *, timing=False):
         return lambda x:predict(x,G,h.S)[0]
     if u['method'] in ('ols','wls_var','wls_struct','mint_shrink'):
         return load_pickle(folder/'projection.pkl').predict
-    if u['method'] in ('MO-L1', 'MO-L2'):
-        from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
-        allocation = LayerAllocation(h.S, h.level_index)
-        level = 'middle1' if u['method'] == 'MO-L1' else 'middle2'
-        return lambda x: allocation.middle_out(x, level)
+    if u['method'] in MIDDLE_OUT_LEVELS:
+        return prepare_middle_out(u['method'],h)
     if u['method'] in ('BU','TD'):
         from src.reconciliation.strategies import build_strategy
         from src.reconciliation.evaluation.prediction import apply_head

@@ -83,11 +83,8 @@ class LayerAllocation:
         parts = [_anchor_bottom(x, bottom, self.groups[level]) for level in LEVELS[:-1]]
         return np.stack([*parts, bottom], axis=-1)
 
-    def middle_out(self, forecasts, level):
+    def bottom_from_level(self, forecasts, level):
+        """Allocate one intermediate layer's forecasts to its bottom descendants."""
         x = _input(forecasts, self.S)
         bottom = np.maximum(x[:, self.bottom_idx], 0.0)
-        allocated = _anchor_bottom(x, bottom, self.groups[level])
-        prediction = allocated @ self.S.T
-        if not np.isfinite(prediction).all():
-            raise ValueError("nonfinite reconstructed prediction")
-        return prediction
+        return _anchor_bottom(x, bottom, self.groups[level])
