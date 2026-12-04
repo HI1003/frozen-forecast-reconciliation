@@ -22,9 +22,10 @@ from src.reconciliation.strategies.hybrid_weighting import Features
 from src.reconciliation.strategies.hybrid_allocation import LEVELS, LayerAllocation
 
 CODE = RUN
-PLAN_PATH = ROOT / 'configs/reconciliation/learned_hyb.json'
+PLAN_PATH = ROOT / 'configs/reconciliation/hyb_training_and_selection.json'
+INPUT_SPEC_PATH = ROOT / 'configs/reconciliation/hyb_input_checks_and_features.json'
 PLAN = read(PLAN_PATH)
-WEIGHTING = read(ROOT / 'configs/reconciliation/learned_hyb_inputs.json')
+WEIGHTING = read(INPUT_SPEC_PATH)
 CELLS = {cell_id(cell): cell for cell in cells(WEIGHTING)}
 GROUPS = list(product(CELLS, PLAN['seeds']))
 CONFIG = PLAN['optimizer']
@@ -44,7 +45,7 @@ def archive_path(dataset, base):
 
 
 def source_hashes():
-    paths = [PLAN_PATH, *CODE.glob('*.py'), ROOT / 'configs/reconciliation/learned_hyb_inputs.json',
+    paths = [PLAN_PATH, *CODE.glob('*.py'), INPUT_SPEC_PATH,
              *ROOT.glob('src/**/*.py'), *ROOT.glob('configs/data/*.yaml'),
              *ROOT.glob('configs/**/*.json'),
              ROOT / 'scripts/reconciliation/storage.py',
