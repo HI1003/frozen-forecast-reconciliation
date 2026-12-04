@@ -5,11 +5,11 @@ from pathlib import Path
 
 import torch
 
-from scripts.reconciliation.joint import require_joint
-from scripts.reconciliation.learned_hyb import run as training
-from scripts.reconciliation.learned_hyb.evaluate import feature_transform, row_key
-from scripts.reconciliation.learned_hyb.fit import hierarchy, residual_model
-from scripts.reconciliation.learned_hyb.model import make_model
+from scripts.reconciliation.freeze_selections import require_joint
+from scripts.reconciliation.hyb_family import train as training
+from scripts.reconciliation.hyb_family.evaluate import feature_transform, row_key
+from scripts.reconciliation.hyb_family.fit import hierarchy, residual_model
+from scripts.reconciliation.hyb_family.model import make_model
 from scripts.reconciliation.storage import read, sha, write
 from src.reconciliation.evaluation.timing import time_passes, verify_timing
 from src.reconciliation.strategies.hybrid_allocation import LayerAllocation

@@ -6,7 +6,7 @@ import torch
 
 from src.data.hierarchy import load_hierarchy
 from src.reconciliation.strategies import HEAD_NAMES, build_strategy, fit_strategy
-from scripts.reconciliation.learned_hyb.fit import residual_model
+from scripts.reconciliation.hyb_family.fit import residual_model
 from src.reconciliation.training.head_training import HeadTrainConfig
 
 ROOT = Path(__file__).resolve().parents[2]

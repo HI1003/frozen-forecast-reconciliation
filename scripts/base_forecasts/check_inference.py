@@ -1,11 +1,11 @@
-"""Smoke tests for the frozen base-model inference paths.  Leaves forecast archives untouched.
+"""Run optional frozen-model inference checks on a few validation origins.
 
 Levels:
   api          a handful of short contexts — verifies the adapter's API contract
                (Chronos return-structure normalization / TimesFM point==q50) in
                seconds; CPU is fine.
   integration  8 origins x ALL nodes at the configured context length — verifies
-               shape, finiteness, non-negativity, throughput and peak GPU memory
+               shape, finiteness, throughput and peak GPU memory
                end-to-end.  Expected shapes: Walmart (8, 44, 14),
                GEFCom (8, 158, 24).
   pair         runs BOTH main bases over the same 8 origins and asserts the
@@ -13,9 +13,9 @@ Levels:
                precondition for the cross-base comparison.
 
 Usage:
-  python scripts/base_forecasts/check.py --config configs/data/walmart.yaml --base chronos2  --level api
-  python scripts/base_forecasts/check.py --config configs/data/walmart.yaml --base timesfm25 --level integration --device cuda
-  python scripts/base_forecasts/check.py --config configs/data/gefcom2017f.yaml --level pair --device cuda
+  python scripts/base_forecasts/check_inference.py --config configs/data/walmart.yaml --base chronos2  --level api
+  python scripts/base_forecasts/check_inference.py --config configs/data/walmart.yaml --base timesfm25 --level integration --device cuda
+  python scripts/base_forecasts/check_inference.py --config configs/data/gefcom2017f.yaml --level pair --device cuda
 """
 
 import argparse
@@ -113,9 +113,7 @@ def _integration_smoke(data, base_key, device, batch_size, n_origins):
     n, H = data.hierarchy.n, data.predict_len
     origins = data.origins().val[:n_origins]
     # Fresh measurement window: in --level pair two models run in one process,
-    # and CUDA's peak counter is cumulative, so without this the second base
-    # would report the maximum over both. These figures feed the paper's
-    # efficiency table.
+    # and CUDA's peak counter is cumulative, so reset it for each base.
     reset_peak_gpu(device)
     yhat, ytrue, load_s, infer_s = _run_full(data, base_key, origins, device, batch_size)
 

@@ -52,9 +52,9 @@ class TestHYBNEpsilonScale(unittest.TestCase):
         self.assertAlmostEqual(residual, scaled)
 
     def test_budget_training_uses_supplied_learned_bottom_anchor(self):
-        from scripts.reconciliation.learned_hyb.fit import fit_residual, residual_model
+        from scripts.reconciliation.hyb_family.fit import fit_residual, residual_model
         from src.reconciliation.evaluation.metrics import coherence_nmae, coherence_scale
-        from scripts.reconciliation.learned_hyb.fit import hierarchy
+        from scripts.reconciliation.hyb_family.fit import hierarchy
 
         summing = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
         rng = np.random.default_rng(3)

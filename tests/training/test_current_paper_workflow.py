@@ -7,17 +7,18 @@ from unittest import TestCase, mock
 
 import numpy as np
 
-from scripts.reconciliation import report, storage
-from scripts.reconciliation.joint import freeze, require_joint
+from scripts.reconciliation import freeze_selections, storage, summarize_results as report
+from scripts.reconciliation.freeze_selections import freeze, require_joint
 from src.reconciliation.evaluation.timing import time_passes, verify_timing
 
 
 class CurrentPaperWorkflow(TestCase):
     def test_joint_freeze_binds_identical_archives_and_both_selections(self):
         with TemporaryDirectory() as folder:
-            root = Path(folder)
+            repo = Path(folder).resolve()
+            root = repo/'runs'/'paper'
             batch, hybrid = root/'batch', root/'learned_hyb'
-            batch.mkdir()
+            batch.mkdir(parents=True)
             hybrid.mkdir()
             forecast = root/'forecasts.npz'
             sidecar = forecast.with_suffix('.meta.json')
@@ -41,7 +42,10 @@ class CurrentPaperWorkflow(TestCase):
                 freeze(root)
             (hybrid/'test.preflight.json').write_text(
                 json.dumps(dict(test_used=False, seal=seal, archives=archives)), encoding='utf-8')
-            freeze(root)
+            with mock.patch.object(freeze_selections, 'ROOT', repo), mock.patch(
+                'sys.argv', ['freeze_selections', '--run', str(root)]
+            ):
+                freeze_selections.main()
             self.assertFalse(require_joint(root)['test_used'])
             (hybrid/'selection.json').write_text('{}', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'freeze changed'):
@@ -64,7 +68,7 @@ class CurrentPaperWorkflow(TestCase):
 
 
     def test_combined_report_uses_learned_hyb_and_writes_all_setting_rows(self):
-        from scripts.reconciliation.learned_hyb.support import write_csv
+        from scripts.reconciliation.hyb_family.support import write_csv
 
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -112,7 +116,7 @@ class CurrentPaperWorkflow(TestCase):
 
 
     def test_batch_and_learned_metrics_share_scale_and_denominators(self):
-        from scripts.reconciliation.learned_hyb.evaluate import point_metrics
+        from scripts.reconciliation.hyb_family.evaluate import point_metrics
         from src.data.hierarchy import Hierarchy
         from src.reconciliation.evaluation.metrics import coherence_nmae, level_metrics
 
@@ -145,9 +149,9 @@ class CurrentPaperWorkflow(TestCase):
     def test_learned_preflight_checks_hybrid_shapes_and_coherence_on_validation(self):
         import torch
 
-        from scripts.reconciliation.learned_hyb import evaluate
-        from scripts.reconciliation.learned_hyb.fit import hierarchy, residual_model
-        from scripts.reconciliation.learned_hyb.model import make_model
+        from scripts.reconciliation.hyb_family import evaluate
+        from scripts.reconciliation.hyb_family.fit import hierarchy, residual_model
+        from scripts.reconciliation.hyb_family.model import make_model
         from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
 
         summing = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])

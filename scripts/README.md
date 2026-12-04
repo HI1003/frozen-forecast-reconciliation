@@ -5,6 +5,11 @@ Keep the same source checkout and run directory throughout.
 
 ## 1. Generate the base forecasts
 
+To check the inference environment first, optionally run
+`python scripts/base_forecasts/check_inference.py --config configs/data/walmart.yaml --base chronos2 --level api`.
+The check loads the real checkpoint, uses a few validation contexts and prints
+diagnostics. The generate command writes the forecast archives.
+
 ```shell
 python scripts/base_forecasts/generate.py --config configs/data/walmart.yaml --base chronos2 --experiment-id reader --device cuda
 python scripts/base_forecasts/generate.py --config configs/data/walmart.yaml --base timesfm25 --experiment-id reader --device cuda
@@ -37,9 +42,9 @@ grid. Optionally, use `--list-tasks` and fit one entry at a time with
 fit separate regressors per bottom series.
 
 ```shell
-python -m scripts.reconciliation.batch plan
-python -m scripts.reconciliation.batch fit --run runs/paper/batch --inputs runs/inputs.json --all --device cuda
-python -m scripts.reconciliation.batch select --run runs/paper/batch
+python -m scripts.reconciliation.run_bu_td_and_baselines plan
+python -m scripts.reconciliation.run_bu_td_and_baselines fit --run runs/paper/batch --inputs runs/inputs.json --all --device cuda
+python -m scripts.reconciliation.run_bu_td_and_baselines select --run runs/paper/batch
 ```
 
 The learned HYB workflow has 1,944 fits. Run all 36 groups in each phase,
@@ -48,15 +53,15 @@ using CUDA. The following commands use Bash.
 
 ```bash
 set -e
-python -m scripts.reconciliation.learned_hyb.run prepare --run runs/paper/learned_hyb --inputs runs/inputs.json
-for index in $(python -m scripts.reconciliation.learned_hyb.run indices); do
-  python -m scripts.reconciliation.learned_hyb.run group --run runs/paper/learned_hyb --phase anchor --index "$index"
+python -m scripts.reconciliation.hyb_family.train prepare --run runs/paper/learned_hyb --inputs runs/inputs.json
+for index in $(python -m scripts.reconciliation.hyb_family.train indices); do
+  python -m scripts.reconciliation.hyb_family.train group --run runs/paper/learned_hyb --phase anchor --index "$index"
 done
-python -m scripts.reconciliation.learned_hyb.run freeze --run runs/paper/learned_hyb --phase anchor
-for index in $(python -m scripts.reconciliation.learned_hyb.run indices); do
-  python -m scripts.reconciliation.learned_hyb.run group --run runs/paper/learned_hyb --phase residual --index "$index"
+python -m scripts.reconciliation.hyb_family.train freeze --run runs/paper/learned_hyb --phase anchor
+for index in $(python -m scripts.reconciliation.hyb_family.train indices); do
+  python -m scripts.reconciliation.hyb_family.train group --run runs/paper/learned_hyb --phase residual --index "$index"
 done
-python -m scripts.reconciliation.learned_hyb.run freeze --run runs/paper/learned_hyb --phase residual
+python -m scripts.reconciliation.hyb_family.train freeze --run runs/paper/learned_hyb --phase residual
 ```
 
 Review `runs/paper/batch/selection.json` and
@@ -66,8 +71,8 @@ Compute the learned selection hash for the test preflight.
 
 ```shell
 python -c "from pathlib import Path; from hashlib import sha256; print(sha256(Path('runs/paper/learned_hyb/selection.json').read_bytes()).hexdigest())"
-python -m scripts.reconciliation.learned_hyb.evaluate preflight --run runs/paper/learned_hyb --selection-sha256 REVIEWED_SHA256
-python -m scripts.reconciliation.report freeze --run runs/paper
+python -m scripts.reconciliation.hyb_family.evaluate preflight --run runs/paper/learned_hyb --selection-sha256 REVIEWED_SHA256
+python -m scripts.reconciliation.freeze_selections --run runs/paper
 ```
 
 ## 3. Score the frozen selections
@@ -78,14 +83,14 @@ claims the complete matrix before scoring. An interrupted test retains its
 claim. A repeated batch command skips completed units.
 
 ```shell
-python -m scripts.reconciliation.batch evaluate --run runs/paper/batch --all --device cuda --confirm-selection-frozen
-python -m scripts.reconciliation.learned_hyb.evaluate evaluate --run runs/paper/learned_hyb --confirm-selection-frozen
+python -m scripts.reconciliation.run_bu_td_and_baselines evaluate --run runs/paper/batch --all --device cuda --confirm-selection-frozen
+python -m scripts.reconciliation.hyb_family.evaluate evaluate --run runs/paper/learned_hyb --confirm-selection-frozen
 ```
 
 ## 4. Build the paper summaries
 
 ```shell
-python -m scripts.reconciliation.report accuracy --run runs/paper
+python -m scripts.reconciliation.summarize_results accuracy --run runs/paper
 ```
 
 `runs/paper/report/` contains seed and setting metrics, the 19-method mean
@@ -105,9 +110,9 @@ checkpoint loading. Each hybrid pass includes input feature and layer
 allocation computation, the learned anchor, and host/device transfers.
 
 ```shell
-python -m scripts.reconciliation.batch timing --run runs/paper/batch --all --device cuda --methods BU BUL BUN TD TDL TDN MO-L1 MO-L2 ols wls_var wls_struct mint_shrink RF LightGBM Elasso_adapted
-python -m scripts.reconciliation.learned_hyb.timing --run runs/paper/learned_hyb --device cuda
-python -m scripts.reconciliation.report costs --run runs/paper
+python -m scripts.reconciliation.run_bu_td_and_baselines timing --run runs/paper/batch --all --device cuda --methods BU BUL BUN TD TDL TDN MO-L1 MO-L2 ols wls_var wls_struct mint_shrink RF LightGBM Elasso_adapted
+python -m scripts.reconciliation.hyb_family.timing --run runs/paper/learned_hyb --device cuda
+python -m scripts.reconciliation.summarize_results costs --run runs/paper
 ```
 
 `costs.csv` records the hardware used for new timings. HYB fitting and search

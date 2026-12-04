@@ -1,6 +1,6 @@
 """Step 0: validate a dataset against the framework protocol.
 
-Usage:  python scripts/data/validate_data.py --config configs/data/walmart.yaml
+Usage:  python scripts/data/validate_dataset.py --config configs/data/walmart.yaml
 """
 
 import argparse

@@ -29,10 +29,10 @@ Run the commands from the repository root.
 ```shell
 python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu126
 python -m pip install -r requirements.txt -r requirements-baseline.txt
-python scripts/data/prepare_competition_data.py walmart PATH_TO_SALES_TRAIN_EVALUATION_CSV
-python scripts/data/prepare_competition_data.py gefcom2017f PATH_TO_LOAD_XLSX
-python scripts/data/validate_data.py --config configs/data/walmart.yaml
-python scripts/data/validate_data.py --config configs/data/gefcom2017f.yaml
+python scripts/data/prepare_dataset.py walmart PATH_TO_SALES_TRAIN_EVALUATION_CSV
+python scripts/data/prepare_dataset.py gefcom2017f PATH_TO_LOAD_XLSX
+python scripts/data/validate_dataset.py --config configs/data/walmart.yaml
+python scripts/data/validate_dataset.py --config configs/data/gefcom2017f.yaml
 ```
 
 The chronological 80/10/10 split keeps every forecast target inside its
@@ -61,7 +61,7 @@ git -c user.name="Local Reader" -c user.email="reader@example.invalid" commit -m
 | Methods | Implementation |
 | --- | --- |
 | BU, BUL, BUN and TD, TDL, TDN | `src/reconciliation/strategies/bottom_up.py` and `top_down.py` |
-| HYB, HYBL and HYBN | `scripts/reconciliation/learned_hyb/` and `src/reconciliation/strategies/hybrid*.py` |
+| HYB, HYBL and HYBN | `scripts/reconciliation/hyb_family/` and `src/reconciliation/strategies/hybrid*.py` |
 | MO-L1, MO-L2, OLS, WLS-var, WLS-struct, MinT-shrink, RF, LightGBM and adapted Elasso | `src/reconciliation/baseline/` and `src/reconciliation/strategies/hybrid_allocation.py` |
 | Direct BU and TD mapping controls | `src/reconciliation/ablation/` |
 
@@ -79,8 +79,8 @@ The generated outputs stay inside the ignored `runs/` directory.
 ## Verify the installation
 
 ```shell
-python -m scripts.reconciliation.batch plan
-python -m scripts.reconciliation.learned_hyb.run check
+python -m scripts.reconciliation.run_bu_td_and_baselines plan
+python -m scripts.reconciliation.hyb_family.train check
 python -m unittest discover -s tests
 ```
 

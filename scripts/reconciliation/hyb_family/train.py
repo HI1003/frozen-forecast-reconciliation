@@ -15,9 +15,9 @@ RUN = Path(__file__).resolve().parent
 ROOT = RUN.parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.reconciliation.learned_hyb.fit import fit_anchor, fit_residual, rank
-from scripts.reconciliation.learned_hyb.model import make_model
-from scripts.reconciliation.learned_hyb.support import atomic_file, cell_id, cells, load_data, load_pair, locked, read, result_record, sha, write, write_csv, write_torch
+from scripts.reconciliation.hyb_family.fit import fit_anchor, fit_residual, rank
+from scripts.reconciliation.hyb_family.model import make_model
+from scripts.reconciliation.hyb_family.support import atomic_file, cell_id, cells, load_data, load_pair, locked, read, result_record, sha, write, write_csv, write_torch
 from src.reconciliation.strategies.hybrid_weighting import Features
 from src.reconciliation.strategies.hybrid_allocation import LEVELS, LayerAllocation
 
@@ -48,6 +48,7 @@ def source_hashes():
     paths = [PLAN_PATH, *CODE.glob('*.py'), INPUT_SPEC_PATH,
              *ROOT.glob('src/**/*.py'), *ROOT.glob('configs/data/*.yaml'),
              *ROOT.glob('configs/**/*.json'),
+             ROOT / 'scripts/reconciliation/freeze_selections.py',
              ROOT / 'scripts/reconciliation/storage.py',
              ROOT / 'scripts/reconciliation/protocol.py']
     return {p.relative_to(ROOT).as_posix(): sha(p) for p in sorted(set(paths))}

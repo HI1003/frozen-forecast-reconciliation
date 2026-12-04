@@ -1,8 +1,10 @@
 """Bind both validation selections to the same four frozen forecast archives."""
 
+import argparse
 from pathlib import Path
 
 from scripts.reconciliation import storage
+from scripts.reconciliation.protocol import ROOT
 
 
 def binding(root):
@@ -12,7 +14,7 @@ def binding(root):
 
 
 def freeze(root):
-    from scripts.reconciliation.learned_hyb.support import locked
+    from scripts.reconciliation.hyb_family.support import locked
 
     batch, hybrid = root / 'batch', root / 'learned_hyb'
     with storage.run_lock(batch), locked(hybrid / 'run.lock'):
@@ -42,3 +44,19 @@ def require_joint(root):
     if seal['test_used'] is not False or seal['files'] != binding(root):
         raise ValueError('Joint validation freeze changed')
     return seal
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--run', type=Path, default=ROOT/'runs/paper')
+    args = parser.parse_args()
+    runs = ROOT/'runs'
+    run = args.run.resolve()
+    if run == runs or not run.is_relative_to(runs):
+        parser.error('--run must be a paper run directory under runs')
+    freeze(run)
+    print(f'Frozen validation selections: {run / "validation_frozen.json"}')
+
+
+if __name__ == '__main__':
+    main()

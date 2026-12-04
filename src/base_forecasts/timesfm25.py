@@ -117,7 +117,7 @@ def load_model(model_id: str = "google/timesfm-2.5-200m-pytorch",
     except ImportError as e:  # pragma: no cover
         raise ImportError(
             "pip install timesfm==2.0.2 (see requirements.txt); then run "
-            "scripts/base_forecasts/check.py --config configs/data/walmart.yaml "
+            "scripts/base_forecasts/check_inference.py --config configs/data/walmart.yaml "
             "--base timesfm25 --level api"
         ) from e
     import torch

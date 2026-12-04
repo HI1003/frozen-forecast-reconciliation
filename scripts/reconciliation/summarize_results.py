@@ -1,4 +1,4 @@
-"""Freeze both validation workflows and summarize the paper's scored runs."""
+"""Summarize accuracy and costs for the paper's scored runs."""
 
 import argparse
 import csv
@@ -11,8 +11,8 @@ from statistics import mean, median
 from scipy.stats import rankdata
 
 from scripts.reconciliation import protocol as P, storage as A
-from scripts.reconciliation.joint import freeze, require_joint
-from scripts.reconciliation.learned_hyb.support import write_csv
+from scripts.reconciliation.freeze_selections import require_joint
+from scripts.reconciliation.hyb_family.support import write_csv
 from src.reconciliation.strategies.registry import HEAD_NAMES
 
 ACCURACY = ('wape_pct', 'smase')
@@ -153,8 +153,8 @@ def scored_rows(root):
 
 
 def costs(root):
-    from scripts.reconciliation.learned_hyb import run as training
-    from scripts.reconciliation.learned_hyb.evaluate import ANCHOR
+    from scripts.reconciliation.hyb_family import train as training
+    from scripts.reconciliation.hyb_family.evaluate import ANCHOR
 
     main_hyb = (ANCHOR, ('HYBL', 'standard', '0'), ('HYBN', 'fixed', '0'))
 
@@ -237,15 +237,13 @@ def costs(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('freeze', 'accuracy', 'costs'))
+    parser.add_argument('action', choices=('accuracy', 'costs'))
     parser.add_argument('--run', type=Path, default=P.ROOT/'runs/paper')
     args = parser.parse_args()
     root = args.run.resolve()
     if root == P.ROOT/'runs' or not root.is_relative_to(P.ROOT/'runs'):
         parser.error('--run must be a paper run directory under runs')
-    if args.action == 'freeze':
-        freeze(root)
-    elif args.action == 'accuracy':
+    if args.action == 'accuracy':
         for name, rows in scored_rows(root).items():
             write_csv(root/'report'/name, rows)
     else:

@@ -15,7 +15,7 @@ import time
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from scripts.reconciliation import protocol as P, storage as A
-from scripts.reconciliation.joint import require_joint
+from scripts.reconciliation.freeze_selections import require_joint
 
 
 def blocks(arrays,lead,segment):

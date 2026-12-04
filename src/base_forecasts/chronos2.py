@@ -21,7 +21,7 @@ vs a per-task tensor list whose univariate entries are shaped `(1, H, Q)`), so
 `_predict_quantile_batch` normalizes both to a `(B, H)` float array.  Older
 releases with `context=` are handled by fallback.
 After installing, verify the contract before a full run:
-`python scripts/base_forecasts/check.py --config configs/data/walmart.yaml
+`python scripts/base_forecasts/check_inference.py --config configs/data/walmart.yaml
 --base chronos2 --level api`.
 
 Memory: contexts are built and released per origin chunk (streaming), so peak
@@ -49,7 +49,7 @@ def load_pipeline(model_id: str, device: str, revision: str | None = None):
     except ImportError as e:  # pragma: no cover
         raise ImportError(
             "pip install chronos-forecasting (see requirements.txt); then run "
-            "scripts/base_forecasts/check.py --config configs/data/walmart.yaml "
+            "scripts/base_forecasts/check_inference.py --config configs/data/walmart.yaml "
             "--base chronos2 --level api"
         ) from e
     return BaseChronosPipeline.from_pretrained(

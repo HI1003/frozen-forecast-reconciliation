@@ -9,7 +9,7 @@ from unittest import TestCase, mock
 import numpy as np
 import torch
 from scripts.reconciliation import protocol as P, storage as A
-from scripts.reconciliation import batch as R
+from scripts.reconciliation import run_bu_td_and_baselines as R
 from src.data.hierarchy import Hierarchy
 
 
@@ -138,7 +138,7 @@ class PaperLifecycle(TestCase):
     def test_invalid_evaluation_command_does_not_close_training(self):
         self.fit();self.freeze()
         with mock.patch.object(A,'verify_run',return_value={}), mock.patch.object(R,'require_joint'), mock.patch.object(R,'ROOT',Path(self.temp.name)), mock.patch('sys.argv',
-            ['run_paper_experiments.py','evaluate','--run',str(self.run),'--task','99999','--confirm-selection-frozen']):
+            ['run_bu_td_and_baselines.py','evaluate','--run',str(self.run),'--task','99999','--confirm-selection-frozen']):
             with self.assertRaisesRegex(ValueError,'outside grid'):R.main()
         self.assertFalse((self.run/'test.started.json').exists())
 
