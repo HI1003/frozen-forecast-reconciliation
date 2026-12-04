@@ -35,7 +35,7 @@ def load_pickle(path):
 def fit_candidate(run,u,data,arrays,device,n_jobs=1):
     """One train-only candidate. Validation targets are used solely for scores."""
     import numpy as np
-    from src.reconciliation.evaluation.metrics import coherence_nmae,coherence_scale
+    from src.analysis.metrics import coherence_nmae,coherence_scale
     A.require_pretest(run)
     folder=A.candidate_dir(run,u)
     if folder.exists():
@@ -64,13 +64,13 @@ def fit_candidate(run,u,data,arrays,device,n_jobs=1):
         info['parameters']=sum(p.numel() for p in model.parameters())
         info['peak_gpu_mib']=torch.cuda.max_memory_allocated()/2**20 if str(device).startswith('cuda') else None
     elif kind=='rf':
-        from src.reconciliation.baseline.random_forest import fit_validation,load_protocol
+        from src.reconciliation.baseline.random_forest.model import fit_validation,load_protocol
         prediction,cost=fit_validation(load_protocol(),u['candidate'],u['seed'],h.S,h.bottom_idx,xt,yt,xv,
             n_jobs=n_jobs,save_model=lambda j,m:save_pickle(folder/f'bottom_{j}.pkl',m))
         info.update(cost)
     elif kind=='lightgbm':
         from importlib.metadata import version
-        from src.reconciliation.baseline.lightgbm import fit,protocol
+        from src.reconciliation.baseline.lightgbm.model import fit,protocol
         if version('lightgbm')!=protocol()['lightgbm_version']: raise ValueError('LightGBM version differs from protocol')
         bottom=np.empty((len(xv),h.m));fitting_s=0.
         for j,col in enumerate(h.bottom_idx):
@@ -82,14 +82,14 @@ def fit_candidate(run,u,data,arrays,device,n_jobs=1):
         prediction=bottom@h.S.T
         info['fit_seconds']=fitting_s
     elif kind=='elasso':
-        from src.reconciliation.baseline.elasso_adapted import prepare,solve,predict
+        from src.reconciliation.baseline.elasso_adapted.model import prepare,solve,predict,protocol
         prepared=prepare(xt,yt,h.S); initial=None
         if u['alpha_index']:
             previous=next(c for c in P.core_grid() if c['kind']=='elasso'
                 and (c['dataset'],c['base'],c['lead'],c['alpha_index'])==(u['dataset'],u['base'],u['lead'],u['alpha_index']-1))
             A.candidate_record(run,previous)
             with np.load(A.candidate_dir(run,previous)/'coefficients.npz') as z: initial=z['G']
-        G,solver=solve(prepared,u['alpha'],initial,**P.config('reconciliation/baselines/elasso_adapted.json')['solver'])
+        G,solver=solve(prepared,u['alpha'],initial,**protocol()['solver'])
         np.savez_compressed(folder/'coefficients.npz',G=G)
         prediction,negative=predict(xv,G,h.S)
         info.update(solver,train_s=solver['seconds'],negative_bottom_fraction=negative,parameters=int(G.size))
@@ -164,7 +164,7 @@ def predictor(run,u,data,arrays,device, *, timing=False):
 
         return predict
     if kind=='elasso':
-        from src.reconciliation.baseline.elasso_adapted import predict
+        from src.reconciliation.baseline.elasso_adapted.model import predict
         with np.load(folder/'coefficients.npz') as z:G=z['G']
         return lambda x:predict(x,G,h.S)[0]
     if u['method'] in ('ols','wls_var','wls_struct','mint_shrink'):
@@ -183,7 +183,7 @@ def predictor(run,u,data,arrays,device, *, timing=False):
 
 def evaluate_candidate(run,u,record,device):
     import numpy as np
-    from src.reconciliation.evaluation.metrics import level_metrics,mase_scale,seasonal_period,coherence_nmae,coherence_scale
+    from src.analysis.metrics import level_metrics,mase_scale,seasonal_period,coherence_nmae,coherence_scale
     if u not in A.frozen_units(run): raise ValueError('checkpoint was not frozen for test')
     A.candidate_record(run,u)
     folder=A.begin_test(run,u)  # exclusive claim precedes every test-array read
@@ -205,15 +205,16 @@ def evaluate_candidate(run,u,record,device):
     from src.support.storage.forecasts import origin_digest
     receipt.update(mae=float(error.mean()), origins_sha256=origin_digest(arrays['origins_test']))
     A.write(folder/'metrics.json',receipt)
-    A.write(folder/'complete.json', dict(metrics_sha256=A.sha(folder/'metrics.json')))
+    A.write(folder/'complete.json', dict(metrics_sha256=A.sha(folder/'metrics.json'),
+                                        started_sha256=A.sha(folder/'started.json')))
 
 
 def timing_candidate(run, u, record, device):
     from src.reconciliation.evaluation.timing import time_passes, verify_timing
     model_device = device if u['kind'] in ('mlp', 'head') else 'cpu'
-    folder = Path(run) / 'test' / P.unit_id(u)
-    metrics = A.scored_unit(folder, u)
-    output = folder/'timing.json'
+    metrics = A.scored_unit(run, u)
+    output = A.timing_path(run, u)
+    output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         verify_timing(A.read(output), u, model_device)
         return
@@ -293,9 +294,9 @@ def main():
                 if key!=cached_key:data,arrays=A.load_pair(record,*key);cached_key=key
                 fit_candidate(run,u,data,arrays,args.device,args.jobs)
             elif args.stage=='evaluate':
-                folder=run/'test'/P.unit_id(u)
+                folder=A.test_dir(run,u)
                 if (folder/'complete.json').exists():
-                    A.scored_unit(folder, u)
+                    A.scored_unit(run, u)
                     continue  # complete-only resume; never reread test for a completed unit
                 evaluate_candidate(run,u,record,args.device)
             else:timing_candidate(run,u,record,args.device)

@@ -15,8 +15,7 @@ import time
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[3]
-PROTOCOL_PATH = ROOT / "configs/reconciliation/baselines/random_forest.json"
+PROTOCOL_PATH = Path(__file__).with_name("config.json")
 ROW_FIELDS = {"dataset", "base", "horizon", "seed", "candidate_id", "split",
               "val_l1", "reference_val_l1"}
 
@@ -38,9 +37,7 @@ def load_protocol(path=PROTOCOL_PATH):
         "horizons": {"walmart": [1, 7, 14], "gefcom2017f": [1, 6, 24]},
         "nodes": {"walmart": 44, "gefcom2017f": 158},
         "bottom_nodes": {"walmart": 30, "gefcom2017f": 141},
-        "seeds": [42, 43, 44], "n_estimators": 150,
-        "feature_rules": ["sqrt", "one_third", "all"],
-        "min_samples_leaf": [10, 25, 50], "criterion": "squared_error",
+        "seeds": [42, 43, 44], "criterion": "squared_error",
         "bootstrap": True, "max_depth": None,
         "input": "all_node_untruncated_base_forecasts_at_same_lead",
         "target": "one_original_scale_bottom_series_per_forest",
@@ -57,8 +54,16 @@ def load_protocol(path=PROTOCOL_PATH):
         "test_policy": "owner_authorized_only_after_selected_checkpoint_manifest_freeze",
         "reporting_policy": "retain_all_cells_and_report_regardless_of_direction_no_main_overwrite",
     }
-    if p != expected:
+    search = {"n_estimators", "feature_rules", "min_samples_leaf"}
+    if set(p) != set(expected) | search or any(p[key] != value for key, value in expected.items()):
         raise ValueError("External RF protocol drift: register an amendment before changing it")
+    trees, rules, leaves = (p[key] for key in ("n_estimators", "feature_rules", "min_samples_leaf"))
+    if type(trees) is not int or trees < 1:
+        raise ValueError("RF n_estimators must be a positive integer")
+    if not rules or any(r not in ("sqrt", "one_third", "all") for r in rules) or len(set(rules)) != len(rules):
+        raise ValueError("RF feature_rules must be distinct supported feature rules")
+    if not leaves or any(type(n) is not int or n < 1 for n in leaves) or len(set(leaves)) != len(leaves):
+        raise ValueError("RF min_samples_leaf must contain distinct positive integers")
     return p
 
 

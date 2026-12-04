@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from src.data.hierarchy import Hierarchy
-from src.reconciliation.evaluation.metrics import coherence_nmae, coherence_scale
+from src.analysis.metrics import coherence_nmae, coherence_scale
 
 
 def _hier(m: int) -> Hierarchy:

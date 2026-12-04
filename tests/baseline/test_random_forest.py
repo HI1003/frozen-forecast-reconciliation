@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from src.reconciliation.baseline import random_forest as rf
+from src.reconciliation.baseline.random_forest import model as rf
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,7 +67,7 @@ class ProtocolAndSelection(unittest.TestCase):
     def test_protocol_drift_rejected(self):
         directory = scratch()
         for key, value in (("test_policy", "evaluate"), ("seeds", [42]),
-                           ("parameterization", "residual"), ("n_estimators", 500)):
+                           ("parameterization", "residual"), ("bootstrap", False)):
             p = copy.deepcopy(self.p)
             p[key] = value
             path = directory / f"{key}.json"

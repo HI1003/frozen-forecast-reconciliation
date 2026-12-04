@@ -12,20 +12,21 @@ import torch
 
 from scripts.reconciliation.hyb_family import train as training
 from scripts.reconciliation.hyb_family.train import (
-    CELLS, CONFIG, GROUPS, PLAN, ROOT, VARIANTS, WEIGHTING, Features,
+    ALL_VARIANTS, CELLS, CONFIG, FIT_COUNT, FIXED_PENALTIES, GROUPS, HYBN_CONFIG,
+    PLAN, ROOT, SELECTED_COUNT, VARIANTS, WEIGHTING, Features,
     archive_path, cell_id, frozen_row, load_cell, load_checkpoint, load_data,
     locked, read, select, sha, source_hashes, units, write_csv,
 )
 from src.reconciliation.training.hyb_family import hierarchy, residual_model
-from src.reconciliation.strategies.hybrid import build_hyb
-from scripts.reconciliation.storage import verify_run, write as exclusive
+from src.reconciliation.strategies.hyb.model import build_hyb
+from scripts.reconciliation.storage import method_dir, verify_run, write as exclusive
+from scripts.reconciliation.hyb_family.support import write_test_metrics
 from scripts.reconciliation.freeze_selections import require_joint
-from src.reconciliation.evaluation.metrics import EPS, coherence_nmae, coherence_scale, mase_scale, seasonal_period, wape
+from src.analysis.metrics import EPS, coherence_nmae, coherence_scale, mase_scale, seasonal_period, wape
 from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
 from src.support.storage.forecasts import load_base_forecasts, origin_digest
 
 ANCHOR = ('HYB', 'standard', '0')
-ALL_VARIANTS = [ANCHOR, *VARIANTS]
 METRICS = ('mae', 'wape_pct', 'smase', 'coherence_nmae_pct', 'relative_mae')
 ACCURACY = ('mae', 'wape_pct', 'smase')
 
@@ -68,10 +69,11 @@ def verify_frozen_selection(selection, inputs):
     anchors = read(RUN / 'anchors.json')['rows']
     index = {row_key(r['unit']): r for r in selection['rows']}
     required = {(cell, seed, *variant) for (cell, seed), variant in product(GROUPS, ALL_VARIANTS)}
-    if set(index) != required or len(index) != len(selection['rows']) or len(index) != 648:
+    if set(index) != required or len(index) != len(selection['rows']) or len(index) != SELECTED_COUNT:
         raise ValueError('Incomplete or duplicate frozen selection matrix')
-    fit_count = sum(1 for _ in (RUN / 'candidates').rglob('result.json'))
-    if fit_count != 1944:
+    fit_count = sum(1 for head in ('HYB','HYBL','HYBN')
+                    for _ in (method_dir(RUN, head)/'validation').rglob('result.json'))
+    if fit_count != FIT_COUNT:
         raise ValueError('Unexpected number of completed candidates')
     by_lambda, budget_counts = defaultdict(list), defaultdict(list)
     for cell, seed, head, mode, value in index:
@@ -94,7 +96,7 @@ def verify_frozen_selection(selection, inputs):
                 raise ValueError('Invalid frozen budget status')
             budget_counts[dataset, value].append(feasible)
     recomputed = {
-        dataset: min(PLAN['fixed_penalties'],
+        dataset: min(FIXED_PENALTIES,
                      key=lambda value: (mean(by_lambda[dataset, value]), float(value)))
         for dataset in WEIGHTING['datasets']
     }
@@ -166,7 +168,7 @@ def representative_checks(selection, inputs):
         probe_variants = [ANCHOR, VARIANTS[0], VARIANTS[1], VARIANTS[-1]]
         for variant in probe_variants[1:]:
             row = index[(cell, seed, *variant)]
-            model = residual_model(arrays, row['unit'], CONFIG, PLAN['residual_widths'][dataset], 'cpu')
+            model = residual_model(arrays, row['unit'], CONFIG, HYBN_CONFIG['residual_widths'][dataset], 'cpu')
             predictions.append(residual_prediction(model, row, raw, bottom))
         for variant, prediction in zip(probe_variants, predictions, strict=True):
             if (prediction < 0).any():
@@ -225,7 +227,7 @@ def evaluate_cell(cell, arrays, raw, target, window, data, seasonal, index):
     features = torch.as_tensor(feature_transform(arrays, tree).transform(raw), dtype=torch.float32)
     raw_tensor = torch.as_tensor(raw, dtype=torch.float32)
     parts_tensor = torch.as_tensor(parts, dtype=torch.float32)
-    heads = {head: residual_model(arrays, {'head':head}, CONFIG, PLAN['residual_widths'][cell['dataset']], 'cpu')
+    heads = {head: residual_model(arrays, {'head':head}, CONFIG, HYBN_CONFIG['residual_widths'][cell['dataset']], 'cpu')
              for head in ('HYBL', 'HYBN')}
     points = []
     for seed in PLAN['seeds']:
@@ -323,13 +325,11 @@ def evaluate():
                                         index)
             points.extend(batch)
             controls.extend(refs)
-            print(f'Scored {cell_id(cell)} on {window["origins"]} origins ({len(points)}/648)', flush=True)
-    if len(points) != 648 or len(controls) != 24 or {row_key(p) for p in points} != set(index):
+            print(f'Scored {cell_id(cell)} on {window["origins"]} origins ({len(points)}/{SELECTED_COUNT})', flush=True)
+    if len(points) != SELECTED_COUNT or len(controls) != 24 or {row_key(p) for p in points} != set(index):
         raise ValueError('Unexpected evaluated coverage')
     summaries = summarize(points, selection)
-    outputs = {'by_seed.csv': points, 'summary.csv': summaries, 'references.csv': controls}
-    for name, rows in outputs.items():
-        write_csv(TEST/name, rows)
+    rows, files = write_test_metrics(RUN, points, summaries, controls)
     manifest = dict(**run_identity, split='test', scope='reader_full_validation_frozen_once', test_used=True,
                     selection_sha256=pre['selection_sha256'],
                     validation_sha256=selection['validation_sha256'], selected_configurations=len(points),
@@ -345,10 +345,9 @@ def evaluate():
                              'seasonal_periods':seasons},
                     selected_fixed_lambda=selection['selected_fixed_lambda'],
                     runtime={'torch':str(torch.__version__), 'device':'cpu', 'threads':torch.get_num_threads()},
-                    rows={name:len(rows) for name,rows in outputs.items()},
-                    files={name:sha(TEST/name) for name in outputs})
+                    rows=rows, files=files)
     exclusive(TEST/'manifest.json', manifest)
-    print('Test complete; all 648 selected configurations and 24 comparable reference rows archived.', flush=True)
+    print(f'Test complete; {len(points)} selected configurations and {len(controls)} reference rows archived.', flush=True)
 
 
 if __name__ == '__main__':

@@ -12,8 +12,8 @@ import numpy as np
 
 @lru_cache(maxsize=1)
 def protocol():
-    path = Path(__file__).resolve().parents[3] / 'configs/reconciliation/baselines/lightgbm.json'
-    return json.loads(path.read_text(encoding='utf-8'))['f03']
+    path = Path(__file__).with_name('config.json')
+    return json.loads(path.read_text(encoding='utf-8'))
 
 
 def parameters(seed, leaves):

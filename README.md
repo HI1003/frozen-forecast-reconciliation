@@ -8,7 +8,8 @@ TimesFM 2.5. Generate forecasts, model weights and metrics locally.
 | --- | --- | --- | --- |
 | Data preparation | `Data/`, `src/data/` | `configs/data/` | `scripts/data/` |
 | Frozen base forecasts | `src/base_forecasts/` | `src/base_forecasts/registry.py` | `scripts/base_forecasts/` |
-| Reconciliation and evaluation | `src/reconciliation/` | `configs/reconciliation/` | `scripts/reconciliation/` |
+| Reconciliation | `src/reconciliation/` | `config.json` in each fitted method folder | `scripts/reconciliation/` |
+| Results analysis | `src/analysis/` | Paper aggregation and rendering rules | `scripts/analysis/` |
 
 ## 1. Prepare the data
 
@@ -61,16 +62,19 @@ git -c user.name="Local Reader" -c user.email="reader@example.invalid" commit -m
 The main comparison includes nine reconciliation strategies, nine baselines,
 and the original unreconciled forecasts. Seven strategies use fitted models.
 
-| Paper methods | Implementation under `src/reconciliation/` |
+| Paper methods | Implementation and configuration |
 | --- | --- |
-| BU, BUL, BUN | [`strategies/bottom_up.py`](src/reconciliation/strategies/bottom_up.py) |
-| TD, TDL, TDN | [`strategies/top_down.py`](src/reconciliation/strategies/top_down.py) |
-| HYB, HYBL, HYBN | [`strategies/hybrid.py`](src/reconciliation/strategies/hybrid.py) |
-| MO-L1, MO-L2 | [`baseline/middle_out.py`](src/reconciliation/baseline/middle_out.py) |
-| OLS, WLS-var, WLS-struct, MinT-shrink | [`baseline/classical.py`](src/reconciliation/baseline/classical.py) |
-| Random Forest (RF) | [`baseline/random_forest.py`](src/reconciliation/baseline/random_forest.py) |
-| LightGBM | [`baseline/lightgbm.py`](src/reconciliation/baseline/lightgbm.py) |
-| Adapted Elasso | [`baseline/elasso_adapted.py`](src/reconciliation/baseline/elasso_adapted.py) |
+| BU and TD | [Bottom-up](src/reconciliation/strategies/bottom_up.py) and [top-down](src/reconciliation/strategies/top_down.py) |
+| BUL, BUN, TDL, TDN | [BUL](src/reconciliation/strategies/bul), [BUN](src/reconciliation/strategies/bun), [TDL](src/reconciliation/strategies/tdl), [TDN](src/reconciliation/strategies/tdn) |
+| HYB, HYBL, HYBN | [HYB](src/reconciliation/strategies/hyb), [HYBL](src/reconciliation/strategies/hybl), [HYBN](src/reconciliation/strategies/hybn) |
+| MO-L1, MO-L2 | [Middle-out](src/reconciliation/baseline/middle_out.py) |
+| OLS, WLS-var, WLS-struct, MinT-shrink | [Classical projections](src/reconciliation/baseline/classical.py) |
+| RF, LightGBM, adapted Elasso | [RF](src/reconciliation/baseline/random_forest), [LightGBM](src/reconciliation/baseline/lightgbm), [Elasso](src/reconciliation/baseline/elasso_adapted) |
+
+Fitted methods have a model and a `config.json` in their directory. The
+family protocols in `configs/reconciliation/` supply the common experiment
+settings. Validation checkpoints, test metrics and timing are written under
+`runs/paper/methods/<method>/`. The test receipts stay with each workflow.
 
 The [direct BU and TD mapping controls](src/reconciliation/ablation/direct_residual.py)
 support the separate parameterization comparisons.
@@ -82,9 +86,12 @@ scores test targets. The HYB family uses the learned anchor. The equal-weight
 mixture is a comparison for the anchor analysis. The reported windows were
 inspected in earlier experiments, as recorded in the HYB protocol.
 
-The [reporting commands](scripts/README.md#4-build-the-paper-summaries)
-produce accuracy, ranks, paired reductions, coherence budgets and costs.
-The generated outputs stay inside the ignored `runs/` directory.
+## 4. Analyze the results
+
+The [analysis commands](scripts/README.md#4-build-the-paper-summaries)
+collect the verified scores and write metrics, LaTeX tables and PDF figures
+under `runs/paper/analysis/`. The analysis uses the completed evaluation
+receipts and preserves the paper's seed and setting aggregation rules.
 
 ## Verify the installation
 

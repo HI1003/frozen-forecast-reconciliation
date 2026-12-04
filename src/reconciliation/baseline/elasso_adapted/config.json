@@ -1,24 +1,4 @@
 {
-  "datasets": [
-    "walmart",
-    "gefcom2017f"
-  ],
-  "bases": [
-    "chronos2",
-    "timesfm25"
-  ],
-  "steps": {
-    "walmart": [
-      1,
-      7,
-      14
-    ],
-    "gefcom2017f": [
-      1,
-      6,
-      24
-    ]
-  },
   "method": "Elasso_adapted",
   "positive_alphas": 20,
   "alpha_min": 0.0001,

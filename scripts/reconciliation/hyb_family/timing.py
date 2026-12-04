@@ -9,8 +9,9 @@ from scripts.reconciliation.freeze_selections import require_joint
 from scripts.reconciliation.hyb_family import train as training
 from scripts.reconciliation.hyb_family.evaluate import feature_transform, row_key
 from src.reconciliation.training.hyb_family import hierarchy, residual_model
-from src.reconciliation.strategies.hybrid import build_hyb
+from src.reconciliation.strategies.hyb.model import build_hyb
 from scripts.reconciliation.storage import read, sha, write
+from scripts.reconciliation.hyb_family.support import checked_metric_paths, timing_path
 from src.reconciliation.evaluation.timing import time_passes, verify_timing
 from src.reconciliation.strategies.hybrid_allocation import LayerAllocation
 from src.support.storage.forecasts import read_frozen_inputs
@@ -27,7 +28,7 @@ def predictor(arrays, anchor, row, device):
     unit = row['unit']
     if unit['head'] != 'HYB':
         head = residual_model(arrays, unit, training.CONFIG,
-                              training.PLAN['residual_widths'][unit['dataset']], device)
+                              training.HYBN_CONFIG['residual_widths'][unit['dataset']], device)
         head.load_state_dict(training.load_checkpoint(row), strict=True)
         head.eval()
 
@@ -57,17 +58,13 @@ def measure(run, device):
         raise ValueError('Learned HYB fit sources changed')
     if inputs['torch'] != str(torch.__version__):
         raise ValueError('Learned HYB timing requires the fitting PyTorch version')
-    for name, digest in manifest['files'].items():
-        if sha(run/'test'/name) != digest:
-            raise ValueError(f'Changed test output: {name}')
+    checked_metric_paths(run, manifest)
     for archive in inputs['archives'].values():
         path = Path(archive['path'])
         if sha(path) != archive['sha256'] or sha(path.with_suffix('.meta.json')) != archive['metadata_sha256']:
             raise ValueError('Frozen forecasts changed')
     selection = read(run/'selection.json')
     index = {row_key(row['unit']): row for row in selection['rows']}
-    output = run/'timing'
-    output.mkdir(exist_ok=True)
     for key, cell in training.CELLS.items():
         arrays = training.load_cell(key, inputs)
         dataset, base, lead = cell['dataset'], cell['base'], cell['lead']
@@ -76,8 +73,9 @@ def measure(run, device):
         for seed in training.PLAN['seeds']:
             anchor = index[key, seed, 'HYB', 'standard', '0']
             for head, mode in (('HYB', 'standard'), ('HYBL', 'standard'), ('HYBN', 'fixed')):
-                path = output/f"{dataset}-{base}-h{lead}-{seed}-{head}.json"
                 row = index[key, seed, head, mode, '0']
+                path = timing_path(run, row['unit'])
+                path.parent.mkdir(parents=True, exist_ok=True)
                 if path.exists():
                     verify_timing(read(path), row['unit'], device)
                     continue

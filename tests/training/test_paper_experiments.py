@@ -35,6 +35,16 @@ class PaperProtocol(TestCase):
         self.assertEqual(len({P.unit_id(u) for u in self.grid}),5112)
         self.assertEqual(len(self.core['units']),408)
 
+    def test_bun_config_sets_the_search_for_bun_and_its_direct_control(self):
+        changed = dict(architecture_ids=['w64-l1'], weight_decays=[0.01])
+        with mock.patch.dict(P.OPTIONS, {'BUN': changed}):
+            candidates = P.core_grid()
+        for method in ('BUN', 'bottom_mlp_plain'):
+            units = [u for u in candidates if u['method']==method]
+            self.assertEqual(len(units), 36)
+            self.assertEqual({(u['architecture'], u['weight_decay']) for u in units}, {('w64-l1', 0.01)})
+        self.assertEqual(sum(u['method']=='TDN' for u in candidates), 972)
+
     def test_all_architectures_share_eighteen_complete_validation_cells(self):
         ranks=[r for r in self.core['rankings'] if 'architecture' in r]
         self.assertEqual(len(ranks),2*4*9)
@@ -77,7 +87,7 @@ class PaperLifecycle(TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.run=Path(self.temp.name)/'runs/paper/batch'
         self.run.mkdir(parents=True)
-        A.write(self.run / 'run.json', {'schema': 1})
+        A.write(self.run / 'run.json', {'schema': 2})
         S=np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
         h=Hierarchy(node_names=['top','mid1','mid2','a','b'],S=S,
             level_index=dict(top=np.array([0]),middle1=np.array([1]),middle2=np.array([2]),bottom=np.array([3,4])))
@@ -125,6 +135,11 @@ class PaperLifecycle(TestCase):
         self.freeze();A.frozen_units(self.run,start=True,confirmed=True)
         with mock.patch.object(A,'load_pair',return_value=(self.data,self.arrays)) as loader:
             R.evaluate_candidate(self.run,self.u,{},'cpu')
+            path = self.run.parent/'methods'/'BUN'/'test'/P.unit_id(self.u)
+            self.assertEqual(A.scored_unit(self.run, self.u)['unit'], self.u)
+            (path/'started.json').write_text('{}', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'start receipt changed'):
+                A.scored_unit(self.run, self.u)
             self.assertEqual(loader.call_args.kwargs['segments'],('train','test'))
             with self.assertRaises(FileExistsError):R.evaluate_candidate(self.run,self.u,{},'cpu')
             self.assertEqual(loader.call_count,1)
@@ -160,13 +175,13 @@ class PaperLifecycle(TestCase):
             self.assertEqual(self.fit(),first)
 
     def test_elasso_continuation_requires_previous_path_and_preserves_solver(self):
-        from src.reconciliation.baseline.elasso_adapted import prepare,solve
+        from src.reconciliation.baseline.elasso_adapted.model import prepare,solve,protocol
         grid=[u for u in P.core_grid() if u['kind']=='elasso' and (u['dataset'],u['base'],u['lead'])==('walmart','chronos2',1)]
         a,b=grid[:2];self.fit(a);row=self.fit(b)
         folder=A.candidate_dir(self.run,b)
         with np.load(A.candidate_dir(self.run,a)/'coefficients.npz') as z:previous=z['G']
         expected,_=solve(prepare(self.arrays['yhat_train'][:,:,0],self.arrays['ytrue_train'][:,:,0],self.data.hierarchy.S),b['alpha'],previous,
-                         **P.config('reconciliation/baselines/elasso_adapted.json')['solver'])
+                         **protocol()['solver'])
         with np.load(folder/'coefficients.npz') as z:np.testing.assert_array_equal(z['G'],expected)
         self.assertTrue(row['info']['converged'])
 
@@ -184,7 +199,7 @@ class PaperLifecycle(TestCase):
         self.assertEqual(loader.call_args.kwargs['segments'],('train','val'))
 
     def test_rf_serialized_bottom_models_preserve_validation_predictions(self):
-        from src.reconciliation.baseline import random_forest as rf
+        from src.reconciliation.baseline.random_forest import model as rf
         from tests.baseline.test_random_forest import StubForest
         u=P.unit('walmart','chronos2',1,42,'RF','rf',candidate='sqrt-leaf50')
         original=rf.fit_validation

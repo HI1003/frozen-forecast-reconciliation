@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from scripts.reconciliation.storage import read, sha, write
+from scripts.reconciliation.storage import method_dir, read, sha, write
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -107,3 +107,36 @@ def result_record(path):
         if sha(path / name) != digest:
             raise ValueError(f'Artifact changed: {path / name}')
     return receipt
+
+
+def method_metrics_path(run, head):
+    return method_dir(run, head)/'test'/'metrics_by_seed.csv'
+
+
+def timing_path(run, unit):
+    return method_dir(run, unit['head'])/'timing'/f"{cell_id(unit).replace('/', '-')}-{unit['seed']}.json"
+
+
+def write_test_metrics(run, points, summaries, references):
+    files = {method_metrics_path(run, head): [r for r in points if r['head'] == head]
+             for head in ('HYB', 'HYBL', 'HYBN')}
+    files.update({run/'test/summary.csv': summaries, run/'test/references.csv': references})
+    rows, hashes = {}, {}
+    for path, data in files.items():
+        write_csv(path, data)
+        name = path.relative_to(run.parent).as_posix()
+        rows[name], hashes[name] = len(data), sha(path)
+    return rows, hashes
+
+
+def checked_metric_paths(run, manifest):
+    """Check the test receipt and return the three method files plus shared reports."""
+    metrics = [method_metrics_path(run, head) for head in ('HYB', 'HYBL', 'HYBN')]
+    files = [*metrics, run/'test/summary.csv', run/'test/references.csv']
+    expected = {p.relative_to(run.parent).as_posix(): p for p in files}
+    if set(manifest['files']) != set(expected):
+        raise ValueError('Unexpected learned HYB metrics in the test manifest')
+    for name, path in expected.items():
+        if sha(path) != manifest['files'][name]:
+            raise ValueError(f'Changed learned HYB test metrics: {name}')
+    return metrics

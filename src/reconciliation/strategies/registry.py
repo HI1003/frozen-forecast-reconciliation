@@ -18,8 +18,12 @@ def build_strategy(name, hierarchy, training_forecasts, *, hidden=(256, 128), dr
 
 
 def _construct(name, hierarchy, mean, std, training_forecasts, hidden, dropout):
-    from .bottom_up import BU, BUL, BUN
-    from .top_down import TD, TDL, TDN, td_features_numpy
+    from .bottom_up import BU
+    from .bul.model import BUL
+    from .bun.model import BUN
+    from .tdl.model import TDL
+    from .tdn.model import TDN
+    from .top_down import TD, td_features_numpy
 
     classes = dict(BU=BU, BUL=BUL, BUN=BUN, TD=TD, TDL=TDL, TDN=TDN)
     options = dict(nonneg=True)

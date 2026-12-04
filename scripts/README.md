@@ -89,11 +89,21 @@ python -m scripts.reconciliation.hyb_family.evaluate evaluate --run runs/paper/l
 
 ## 4. Build the paper summaries
 
+Each method writes validation candidates, test outputs and inference timings
+under its name in `runs/paper/methods/`. The `batch/` and `learned_hyb/`
+folders hold the workflow receipts and shared HYB inputs. Use a fresh paper run
+directory when changing a method's `config.json`.
+
+The analysis writes CSVs, LaTeX tables and PDF figures to
+`runs/paper/analysis/metrics/`, `tables/` and `figures/`.
+
 ```shell
-python -m scripts.reconciliation.summarize_results accuracy --run runs/paper
+python -m scripts.analysis.collect_metrics accuracy --run runs/paper
+python -m scripts.analysis.render_tables accuracy --run runs/paper
+python -m scripts.analysis.render_figures --run runs/paper
 ```
 
-`runs/paper/report/` contains seed and setting metrics, the 19-method mean
+`runs/paper/analysis/metrics/` contains seed and setting metrics, the 19-method mean
 ranks, the paired anchor and direct-map comparisons, and the HYBN accuracy and
 coherence curves. The main accuracy table and ranking use HYBN at zero penalty.
 The budget summaries include the validation and test feasibility counts.
@@ -112,10 +122,11 @@ allocation computation, the learned anchor, and host/device transfers.
 ```shell
 python -m scripts.reconciliation.run_bu_td_and_baselines timing --run runs/paper/batch --all --device cuda --methods BU BUL BUN TD TDL TDN MO-L1 MO-L2 ols wls_var wls_struct mint_shrink RF LightGBM Elasso_adapted
 python -m scripts.reconciliation.hyb_family.timing --run runs/paper/learned_hyb --device cuda
-python -m scripts.reconciliation.summarize_results costs --run runs/paper
+python -m scripts.analysis.collect_metrics costs --run runs/paper
+python -m scripts.analysis.render_tables costs --run runs/paper
 ```
 
-`costs.csv` records the hardware used for new timings. HYB fitting and search
+`analysis/metrics/costs.csv` records the hardware used for new timings. HYB fitting and search
 costs appear in the HYB row. HYBL and HYBN fitting and search costs cover the
 residual corrections given the precomputed anchor. Use an NVIDIA L40S
 for a hardware-matched GPU measurement. The timings and fitting costs reflect

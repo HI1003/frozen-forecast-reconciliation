@@ -53,7 +53,7 @@ class TestHYBNEpsilonScale(unittest.TestCase):
 
     def test_budget_training_uses_supplied_learned_bottom_anchor(self):
         from src.reconciliation.training.hyb_family import fit_residual, residual_model
-        from src.reconciliation.evaluation.metrics import coherence_nmae, coherence_scale
+        from src.analysis.metrics import coherence_nmae, coherence_scale
         from src.reconciliation.training.hyb_family import hierarchy
 
         summing = np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])

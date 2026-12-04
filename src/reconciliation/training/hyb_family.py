@@ -5,9 +5,10 @@ import torch
 
 from src.data.hierarchy import Hierarchy
 from src.reconciliation.strategies.hybrid_allocation import LEVELS
-from src.reconciliation.evaluation.metrics import coherence_scale
+from src.analysis.metrics import coherence_scale
 from src.reconciliation.strategies.hybrid_weighting import combine
-from src.reconciliation.strategies.hybrid import HYBL, HYBN
+from src.reconciliation.strategies.hybl.model import HYBL
+from src.reconciliation.strategies.hybn.model import HYBN
 from src.support.runtime.environment import set_seed
 from src.reconciliation.training.hybrid_weighting import EarlyStop
 from src.reconciliation.training.losses import _epsilon_lagrangian, _normalized_constraint, _pred_and_coh

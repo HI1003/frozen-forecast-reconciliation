@@ -9,7 +9,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import numpy as np
 from scipy.optimize import minimize
-from src.reconciliation.baseline.elasso_adapted import prepare, solve, predict, choose_alpha
+from src.reconciliation.baseline.elasso_adapted.model import prepare, solve, predict, choose_alpha
 
 
 class ElassoTests(unittest.TestCase):

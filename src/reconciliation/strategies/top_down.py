@@ -3,14 +3,14 @@
 The nonnegative top total is retained. TDL/TDN correct allocation logits using
 only (top total, bottom shares), with feature statistics fitted on train data.
 AlignedTD is the shared implementation name retained for checkpoint audits;
-TDL and TDN below expose the final paper taxonomy directly.
+The TDL and TDN model directories use the shared implementation.
 """
 import numpy as np
 import torch
 from torch import nn
 from .common import ReconciliationHead, _mlp
 
-__all__ = ['TD', 'TDL', 'TDN']
+__all__ = ['TD', 'AlignedTD', 'td_features_numpy']
 
 class TD(ReconciliationHead):
     """Direct top-down: forecast proportions from base bottom positive parts."""
@@ -97,17 +97,3 @@ class AlignedTD(_TDLearned):
 
     def _proportions(self, yhat):
         return self._base_logits(yhat) + self.logits(self.features(yhat))
-
-
-class TDL(AlignedTD):
-    """Linear correction of TD allocation logits from standardized (T, q)."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, nonlinear=False, **kwargs)
-
-
-class TDN(AlignedTD):
-    """MLP correction of TD allocation logits from standardized (T, q)."""
-
-    def __init__(self, *args, hidden=(256, 128), dropout=.1, **kwargs):
-        super().__init__(*args, nonlinear=True, hidden=hidden, dropout=dropout, **kwargs)

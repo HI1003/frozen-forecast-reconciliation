@@ -7,6 +7,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from scripts.reconciliation.protocol import ROOT, DATASETS, BASES, LEADS, unit_id
@@ -52,10 +53,11 @@ def initialise(run, inputs):
         for f in (p,p.with_suffix('.meta.json')): files[str(f)]=sha(f)
     # Bind actual public implementation/config/data bytes, independent of Git state.
     source={}
-    for directory,pattern in [('src','*.py'),('scripts','*.py'),('configs','*'),('Data','*')]:
+    for directory,pattern in [('src','*.py'),('src','config.json'),('scripts','*.py'),('configs','*'),('Data','*')]:
         for p in sorted((ROOT/directory).rglob(pattern)):
-            if p.is_file() and '__pycache__' not in p.parts: source[p.relative_to(ROOT).as_posix()]=sha(p)
-    value=dict(schema=1,inputs=paths,input_hashes=files,source_hashes=source)
+            if p.is_file() and '__pycache__' not in p.parts and not p.is_relative_to(ROOT/'scripts/analysis'):
+                source[p.relative_to(ROOT).as_posix()]=sha(p)
+    value=dict(schema=2,inputs=paths,input_hashes=files,source_hashes=source)
     manifest=run/'run.json'
     if manifest.exists():
         if read(manifest)!=value: raise ValueError('run inputs or implementation changed; use a new run directory')
@@ -65,7 +67,7 @@ def initialise(run, inputs):
 
 def verify_run(run):
     record=read(Path(run)/'run.json')
-    if record.get('schema') != 1:
+    if record.get('schema') != 2:
         raise ValueError('Invalid paper run manifest')
     for path,digest in record['input_hashes'].items():
         if sha(path)!=digest: raise ValueError('changed frozen input: '+path)
@@ -79,8 +81,23 @@ def require_pretest(run):
         raise ValueError('test access has started; fitting and selection are closed')
 
 
+def method_dir(run, method):
+    """Place both workflows' artifacts under the named method in the paper run."""
+    if not isinstance(method, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', method):
+        raise ValueError(f'Invalid method name: {method!r}')
+    return Path(run).parent/'methods'/method
+
+
 def candidate_dir(run, u):
-    return Path(run)/'candidates'/unit_id(u)
+    return method_dir(run, u['method'])/'validation'/unit_id(u)
+
+
+def test_dir(run, u):
+    return method_dir(run, u['method'])/'test'/unit_id(u)
+
+
+def timing_path(run, u):
+    return method_dir(run, u['method'])/'timing'/f'{unit_id(u)}.json'
 
 
 def complete_candidate(folder, value):
@@ -106,14 +123,14 @@ def freeze(run,selection):
     for u in selection['units']:
         candidate_record(run,u)
         p=candidate_dir(run,u)/'complete.json'
-        files[p.relative_to(run).as_posix()]=sha(p)
+        files[p.relative_to(run.parent).as_posix()]=sha(p)
     write(run/'selection.json',dict(selection,files=files))
 
 
 def selection(run):
     run=Path(run);r=read(run/'selection.json')
     for p,digest in r['files'].items():
-        if sha(run/p)!=digest: raise ValueError('selected checkpoint receipt changed')
+        if sha(run.parent/p)!=digest: raise ValueError('selected checkpoint receipt changed')
     return r
 
 
@@ -132,14 +149,21 @@ def frozen_units(run, *, start=False, confirmed=False, preview=False):
 
 def begin_test(run,u):
     """Claim before any test array read. A failed test is not automatically rerun."""
-    folder=Path(run)/'test'/unit_id(u)
+    folder=test_dir(run,u)
     folder.mkdir(parents=True,exist_ok=False)
     write(folder/'started.json',dict(unit=u,checkpoint_receipt_sha256=sha(candidate_dir(run,u)/'complete.json')))
     return folder
 
 
-def scored_unit(folder, unit):
+def scored_unit(run, unit):
+    folder = test_dir(run, unit)
     completion = read(folder/'complete.json')
+    claim = folder/'started.json'
+    if completion['started_sha256'] != sha(claim):
+        raise ValueError('Test start receipt changed after scoring')
+    selected_receipt = sha(candidate_dir(run, unit)/'complete.json')
+    if read(claim) != dict(unit=unit, checkpoint_receipt_sha256=selected_receipt):
+        raise ValueError('Test claim belongs to a different validation checkpoint')
     metrics_path = folder/'metrics.json'
     if completion['metrics_sha256'] != sha(metrics_path):
         raise ValueError('Test metrics changed after completion')

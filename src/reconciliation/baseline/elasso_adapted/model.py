@@ -9,7 +9,14 @@ from __future__ import annotations
 
 
 import time
+import json
+from pathlib import Path
+
 import numpy as np
+
+
+def protocol():
+    return json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
 
 
 def prepare(X, Y, S):

@@ -16,8 +16,10 @@ ROOT = RUN.parents[2]
 sys.path.insert(0, str(ROOT))
 
 from src.reconciliation.training.hyb_family import fit_anchor, fit_residual, rank
-from src.reconciliation.strategies.hybrid import build_hyb
+from scripts.reconciliation.storage import method_dir
+from src.reconciliation.strategies.hyb.model import build_hyb
 from scripts.reconciliation.hyb_family.support import atomic_file, cell_id, cells, load_data, load_pair, locked, read, result_record, sha, write, write_csv, write_torch
+from src.reconciliation.settings import strategy_settings
 from src.reconciliation.strategies.hybrid_weighting import Features
 from src.reconciliation.strategies.hybrid_allocation import LEVELS, LayerAllocation
 
@@ -29,15 +31,20 @@ WEIGHTING = read(INPUT_SPEC_PATH)
 CELLS = {cell_id(cell): cell for cell in cells(WEIGHTING)}
 GROUPS = list(product(CELLS, PLAN['seeds']))
 CONFIG = PLAN['optimizer']
-DECAYS = PLAN['weight_decays']
+METHOD_CONFIGS = {method: strategy_settings(method) for method in ('HYB', 'HYBL', 'HYBN')}
+HYBN_CONFIG = METHOD_CONFIGS['HYBN']
+FIXED_PENALTIES = HYBN_CONFIG['fixed_penalties']
 VARIANTS = ([('HYBL', 'standard', '0')]
-            + [('HYBN', 'fixed', v) for v in PLAN['fixed_penalties']]
-            + [('HYBN', 'budget', v) for v in PLAN['budget_percent']])
+            + [('HYBN', 'fixed', v) for v in FIXED_PENALTIES]
+            + [('HYBN', 'budget', v) for v in HYBN_CONFIG['budget_percent']])
 THREADS = {'walmart': 2, 'gefcom2017f': 1}
 ANCHOR_PARAMETERS = {'walmart': 2464, 'gefcom2017f': 6652}
 
-if len(GROUPS) != 36 or len(GROUPS) * len(DECAYS) * (1 + len(VARIANTS)) != 1944:
-    raise ValueError('The candidate matrix must contain exactly 1,944 fits')
+ALL_VARIANTS = [('HYB', 'standard', '0'), *VARIANTS]
+SELECTED_COUNT = len(GROUPS) * len(ALL_VARIANTS)
+FIT_COUNT = len(GROUPS) * sum(len(METHOD_CONFIGS[head]['weight_decays']) for head, _, _ in ALL_VARIANTS)
+if '0' not in FIXED_PENALTIES:
+    raise ValueError('HYBN requires a lambda-zero candidate for the paper comparison')
 
 
 def archive_path(dataset, base):
@@ -46,7 +53,7 @@ def archive_path(dataset, base):
 
 def source_hashes():
     paths = [PLAN_PATH, *CODE.glob('*.py'), INPUT_SPEC_PATH,
-             *ROOT.glob('src/**/*.py'), *ROOT.glob('configs/data/*.yaml'),
+             *ROOT.glob('src/**/*.py'), *ROOT.glob('src/**/config.json'), *ROOT.glob('configs/data/*.yaml'),
              *ROOT.glob('configs/**/*.json'),
              ROOT / 'scripts/reconciliation/freeze_selections.py',
              ROOT / 'scripts/reconciliation/storage.py',
@@ -115,8 +122,8 @@ def prepare(mapping_path):
 
 
 def candidate(unit):
-    return (RUN / 'candidates' / cell_id(unit) / str(unit['seed']) / unit['head']
-            / unit['mode'] / unit['value'] / str(DECAYS.index(unit['decay'])))
+    return (method_dir(RUN, unit['head']) / 'validation' / cell_id(unit) / str(unit['seed'])
+            / unit['mode'] / unit['value'] / str(METHOD_CONFIGS[unit['head']]['weight_decays'].index(unit['decay'])))
 
 
 def receipt(unit, input_digest, binding):
@@ -160,7 +167,7 @@ def frozen_row(row):
     path = candidate(row['unit'])
     return {key: row[key] for key in ('unit', 'epoch', 'epochs', 'val_mae', 'val_coherence_pct',
                                      'feasible', 'anchor_sha256')} | {
-        'checkpoint': (path / 'checkpoint.pt').relative_to(RUN).as_posix(),
+        'checkpoint': (path / 'checkpoint.pt').relative_to(RUN.parent).as_posix(),
         'checkpoint_sha256': row['files']['checkpoint.pt'],
         'receipt_sha256': sha(path / 'result.json'),
     }
@@ -168,11 +175,11 @@ def frozen_row(row):
 
 def units(key, seed, head, mode, value):
     return [dict(CELLS[key], seed=seed, head=head, mode=mode, value=value, decay=decay)
-            for decay in DECAYS]
+            for decay in METHOD_CONFIGS[head]['weight_decays']]
 
 
 def load_checkpoint(row):
-    path = RUN / row['checkpoint']
+    path = RUN.parent / row['checkpoint']
     if sha(path) != row['checkpoint_sha256'] or sha(path.parent / 'result.json') != row['receipt_sha256']:
         raise ValueError(f'Frozen checkpoint or receipt changed: {path}')
     return torch.load(path, map_location='cpu', weights_only=True)
@@ -221,7 +228,7 @@ def one_group(phase, index):
         for unit in units(key, seed, head, mode, value):
             fit_candidate(unit, input_digest, binding,
                           lambda: fit_residual(arrays, anchor, unit, CONFIG,
-                                               PLAN['residual_widths'][dataset], PLAN['controller']))
+                                               HYBN_CONFIG['residual_widths'][dataset], HYBN_CONFIG['controller']))
 
 
 def freeze(phase):
@@ -268,9 +275,9 @@ def freeze(phase):
             fixed[cohort].append(row['relative_mae'])
         elif unit['mode'] == 'budget':
             budgets[cohort].append(row['feasible'])
-    if len(rows) != 648 or any(len(values) != 18 for values in (*fixed.values(), *budgets.values())):
+    if len(rows) != SELECTED_COUNT or any(len(values) != 18 for values in (*fixed.values(), *budgets.values())):
         raise ValueError('Full-validation selection coverage differs')
-    dataset_lambda = {dataset: min(PLAN['fixed_penalties'],
+    dataset_lambda = {dataset: min(FIXED_PENALTIES,
                                   key=lambda value: (mean(fixed[dataset, value]), float(value)))
                       for dataset in WEIGHTING['datasets']}
     validation_path = RUN / 'validation.csv'
@@ -309,7 +316,7 @@ def main():
     if args.action in ('group', 'freeze') and args.phase is None:
         parser.error('--phase is required for group and freeze')
     if args.action == 'group' and (args.index is None or not 0 <= args.index < len(GROUPS)):
-        parser.error('--index must be between 0 and 35')
+        parser.error(f'--index must be between 0 and {len(GROUPS)-1}')
     if args.action == 'group' and args.phase == 'residual' and not torch.cuda.is_available():
         parser.error('residual fitting requires CUDA')
     if args.run is not None:
@@ -333,7 +340,7 @@ def main():
             stop.observe(epoch, 1.0, model)
         if (stop.best_epoch, stop.stop_epoch) != (1, 31):
             raise ValueError('Early stopping does not retain the first tie and stop after 30 epochs')
-        print('Verified candidate matrix, patience and budget ordering')
+        print(f'Verified candidate matrix ({FIT_COUNT:,} fits), patience and budget ordering')
     else:
         with locked(RUN / 'run.lock'):
             require_unscored()

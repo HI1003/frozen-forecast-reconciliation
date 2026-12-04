@@ -78,11 +78,6 @@
     "dropout": 0.1,
     "activation": "GELU",
     "layer_norm": true,
-    "weight_decays": [
-      0.0,
-      0.0001,
-      0.01
-    ],
     "epoch_zero_candidate": false
   },
   "arms": [

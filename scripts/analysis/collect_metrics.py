@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import json
 from collections import defaultdict
 from itertools import product
 import math
@@ -12,7 +13,7 @@ from scipy.stats import rankdata
 
 from scripts.reconciliation import protocol as P, storage as A
 from scripts.reconciliation.freeze_selections import require_joint
-from scripts.reconciliation.hyb_family.support import write_csv
+from scripts.reconciliation.hyb_family.support import atomic_file, checked_metric_paths, timing_path, write_csv
 from src.reconciliation.strategies.registry import HEAD_NAMES
 
 ACCURACY = ('wape_pct', 'smase')
@@ -104,14 +105,11 @@ def scored_rows(root):
             or manifest['test_started_sha256'] != A.sha(hybrid/'test.started.json')
             or manifest['preflight_sha256'] != A.sha(hybrid/'test.preflight.json')):
         raise ValueError('Learned HYB scoring is incomplete or changed')
-    for name, digest in manifest['files'].items():
-        if A.sha(test/name) != digest:
-            raise ValueError(f'Changed learned HYB output: {name}')
+    metric_paths = checked_metric_paths(hybrid, manifest)
     units = A.frozen_units(batch)
     rows, season_levels = [], []
     for unit in units:
-        path = batch/'test'/P.unit_id(unit)
-        score = A.scored_unit(path, unit)
+        score = A.scored_unit(batch, unit)
         window = manifest['windows'][unit['dataset']]
         if (score['origins_sha256'] != window['origin_indices_sha256']
                 or score['n_origins'] != window['origins']):
@@ -122,7 +120,7 @@ def scored_rows(root):
         for label, values in score['level_metrics'].items():
             season_levels.append(dict(unit, level=label, **values))
 
-    points = csv_rows(test/'by_seed.csv')
+    points = [row for path in metric_paths for row in csv_rows(path)]
     for row in points:
         if int(row['origins']) != manifest['windows'][row['dataset']]['origins']:
             raise ValueError('Learned HYB origin count changed')
@@ -166,7 +164,7 @@ def costs(root):
     observed = defaultdict(list)
     for unit in selected:
         if unit['method'] in METHODS and unit['method'] != 'base':
-            row = A.read(batch/'test'/P.unit_id(unit)/'timing.json')
+            row = A.read(A.timing_path(batch, unit))
             if row['unit'] != unit:
                 raise ValueError('Changed batch timing unit')
             observed[unit['dataset'], unit['method']].append(row)
@@ -175,7 +173,7 @@ def costs(root):
         d, b, h = setting(unit)
         method, seed = unit['head'], unit['seed']
         if (method, unit['mode'], unit['value']) in main_hyb:
-            result = A.read(hybrid/f'timing/{d}-{b}-h{h}-{seed}-{method}.json')
+            result = A.read(timing_path(hybrid, unit))
             if result['unit'] != unit:
                 raise ValueError('Changed learned HYB timing unit')
             observed[d, method].append(result)
@@ -235,19 +233,64 @@ def costs(root):
     return out
 
 
+def run_directory(parser, path):
+    run = path.resolve()
+    runs = P.ROOT/'runs'
+    if run == runs or not run.is_relative_to(runs):
+        parser.error('--run must be a paper run directory under runs')
+    return run
+
+
+def input_receipts(run):
+    batch, hybrid = run/'batch', run/'learned_hyb'
+    names = ('validation_frozen.json','batch/run.json','batch/selection.json','batch/test.started.json',
+             'learned_hyb/test/manifest.json')
+    paths = [run/name for name in names]
+    for unit in A.read(batch/'selection.json')['units']:
+        folder = A.test_dir(batch, unit)
+        paths.extend((folder/'complete.json', folder/'metrics.json'))
+    hybrid_manifest = A.read(hybrid/'test/manifest.json')
+    checked_metric_paths(hybrid, hybrid_manifest)
+    paths.extend(run/name for name in hybrid_manifest['files'])
+    return {path.relative_to(run).as_posix():A.sha(path) for path in paths}
+
+
+def write_metrics(run, group, outputs):
+    sources = input_receipts(run)
+    folder = run/'analysis'/'metrics'
+    files = {}
+    for name, rows in outputs.items():
+        path = folder/name
+        write_csv(path, rows)
+        files[name] = A.sha(path)
+    manifest = dict(source_receipts=sources, files=files)
+    with atomic_file(folder/f'{group}.manifest.json') as stream:
+        stream.write((json.dumps(manifest, indent=2, sort_keys=True)+'\n').encode('utf-8'))
+
+
+def verified_csv(run, group, names):
+    """Allow renderers to consume only the completed metric CSVs for this freeze."""
+    folder = run/'analysis'/'metrics'
+    manifest = A.read(folder/f'{group}.manifest.json')
+    if manifest['source_receipts'] != input_receipts(run):
+        raise ValueError('Analysis metrics belong to a different frozen scoring run')
+    data = {}
+    for name in names:
+        path = folder/name
+        if A.sha(path) != manifest['files'][name]:
+            raise ValueError(f'Analysis metrics changed: {name}')
+        data[name] = csv_rows(path)
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('accuracy', 'costs'))
     parser.add_argument('--run', type=Path, default=P.ROOT/'runs/paper')
     args = parser.parse_args()
-    root = args.run.resolve()
-    if root == P.ROOT/'runs' or not root.is_relative_to(P.ROOT/'runs'):
-        parser.error('--run must be a paper run directory under runs')
-    if args.action == 'accuracy':
-        for name, rows in scored_rows(root).items():
-            write_csv(root/'report'/name, rows)
-    else:
-        write_csv(root/'report/costs.csv', costs(root))
+    run = run_directory(parser, args.run)
+    outputs = scored_rows(run) if args.action == 'accuracy' else {'costs.csv': costs(run)}
+    write_metrics(run, args.action, outputs)
 
 
 if __name__ == '__main__':

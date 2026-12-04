@@ -9,7 +9,7 @@ import torch
 from torch import nn
 from src.reconciliation.strategies.common import ReconciliationHead, _mlp
 from src.reconciliation.strategies.top_down import AlignedTD
-from src.reconciliation.strategies.bottom_up import BUN
+from src.reconciliation.strategies.bun.model import BUN
 
 
 class DirectBottom(ReconciliationHead):

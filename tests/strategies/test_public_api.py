@@ -23,7 +23,7 @@ class PublicStrategies(unittest.TestCase):
         for name in HEAD_NAMES[:6]:
             with self.subTest(strategy=name):
                 model=build_strategy(name,self.hierarchy,self.train,hidden=(8,),dropout=0).eval()
-                family = 'bottom_up' if name in ('BU','BUL','BUN') else 'top_down' if name in ('TD','TDL','TDN') else 'hybrid'
+                family = {'BU':'bottom_up','TD':'top_down'}.get(name, name.lower()+'.model')
                 self.assertEqual(type(model).__name__,name)
                 self.assertEqual(type(model).__module__,'src.reconciliation.strategies.'+family)
                 y=model(torch.tensor(self.x,dtype=torch.float32)).detach().numpy()
