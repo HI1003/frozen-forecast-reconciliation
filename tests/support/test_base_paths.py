@@ -1,4 +1,4 @@
-"""Storage migration contracts; fixtures are kept in tmp (no recursive cleanup)."""
+"""Storage migration contracts for reader forecast files."""
 
 # Resolve the approved project layout while retaining sealed source-path keys.
 from src.support.paths.project import project_file
@@ -16,8 +16,9 @@ from src.support.paths.forecasts import base_forecast_path, manifest_base_path, 
 
 class TestBasePaths(unittest.TestCase):
     def setUp(self):
-        (project_file(ROOT/'tmp')).mkdir(exist_ok=True)
-        self.root = Path(tempfile.mkdtemp(prefix='base-path-contract-', dir=ROOT/'tmp'))
+        temporary = tempfile.TemporaryDirectory(prefix='base-path-contract-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
         self.old = self.root/'results/experiments/main/base_forecasts/walmart_chronos2.npz'
         self.new = base_forecast_path(self.root, 'main', 'walmart', 'chronos2')
 

@@ -1,3 +1,13 @@
-# CPU baseline environment. Keep separate from the frozen TSFM environment.
--r requirements-external-rf.txt
+# CPU baselines and analysis of reader runs (Python 3.11).
+numpy==2.4.6
+pandas==3.0.5
+pyyaml==6.0.3
+scipy==1.17.1
+scikit-learn==1.9.1
+joblib==1.6.0
+threadpoolctl==3.7.0
+narwhals==2.26.0
+cloudpickle==3.1.2
+python-dateutil==2.9.0.post0
+six==1.17.0
 lightgbm==4.6.0

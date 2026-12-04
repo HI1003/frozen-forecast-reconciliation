@@ -2,12 +2,11 @@
 
 import argparse
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from hashlib import sha256
 from itertools import product
 from pathlib import Path
 from statistics import mean
-from datetime import timezone
 
 import numpy as np
 import torch
@@ -30,7 +29,7 @@ METRICS = ('mae', 'wape_pct', 'smase', 'coherence_nmae_pct', 'relative_mae')
 ACCURACY = ('mae', 'wape_pct', 'smase')
 
 
-def local_time():
+def utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
@@ -128,7 +127,7 @@ def preflight(selection_digest):
     verify_archives(inputs)
     representative_checks(selection, inputs)
     exclusive(REVIEW, dict(seal=seal, selection_sha256=selection_digest, windows=test_windows(),
-                           archives=inputs['archives'], test_used=False, reviewed_at=local_time()))
+                           archives=inputs['archives'], test_used=False, reviewed_at=utc_timestamp()))
     print('Verified validation choices, checkpoint bindings and chronological test origins.')
 
 
@@ -161,18 +160,18 @@ def representative_checks(selection, inputs):
         cell = next(key for key in CELLS if CELLS[key]['dataset'] == dataset)
         arrays = load_cell(cell, inputs)
         seed = PLAN['seeds'][0]
-        row = index[cell, seed, *ANCHOR]
+        row = index[(cell, seed, *ANCHOR)]
         parts, features, raw = (torch.as_tensor(arrays[key], dtype=torch.float32)
                                 for key in ('p_val', 'x_val', 'raw_val'))
         bottom = predict_bottom(arrays, row, features, parts)
         predictions = [bottom.numpy() @ arrays['S'].T]
         probe_variants = [ANCHOR, VARIANTS[0], VARIANTS[1], VARIANTS[-1]]
         for variant in probe_variants[1:]:
-            row = index[cell, seed, *variant]
+            row = index[(cell, seed, *variant)]
             model = residual_model(arrays, row['unit'], CONFIG, PLAN['residual_widths'][dataset], 'cpu')
             predictions.append(residual_prediction(model, row, raw, bottom))
         for variant, prediction in zip(probe_variants, predictions, strict=True):
-            expected = index[cell, seed, *variant]['val_mae']
+            expected = index[(cell, seed, *variant)]['val_mae']
             np.testing.assert_allclose(np.abs(prediction - arrays['y_val']).mean(), expected,
                                        rtol=4e-6, atol=5e-5)
 
@@ -227,7 +226,7 @@ def evaluate_cell(cell, arrays, raw, target, window, data, seasonal, index):
              for head in ('HYBL', 'HYBN')}
     points = []
     for seed in PLAN['seeds']:
-        anchor = index[cid, seed, *ANCHOR]
+        anchor = index[(cid, seed, *ANCHOR)]
         bottom = predict_bottom(arrays, anchor, features, parts_tensor)
         for head, mode, value in ALL_VARIANTS:
             row = index[cid, seed, head, mode, value]
@@ -295,7 +294,7 @@ def evaluate():
     run_identity = dict(run_id=RUN.name, protocol_id=PLAN['id'],
                         protocol_classification=PLAN['classification'])
     exclusive(START, dict(**run_identity, selection_sha256=pre['selection_sha256'], preflight_sha256=sha(REVIEW),
-                          code_sha256=sha(Path(__file__)), started_at=local_time(),
+                          code_sha256=sha(Path(__file__)), started_at=utc_timestamp(),
                           scope='reader_full_validation'))
     TEST.mkdir()
     points, controls, windows, seasons = [], [], {}, {}
@@ -327,7 +326,7 @@ def evaluate():
     manifest = dict(**run_identity, split='test', scope='reader_full_validation_frozen_once', test_used=True,
                     selection_sha256=pre['selection_sha256'],
                     validation_sha256=selection['validation_sha256'], selected_configurations=len(points),
-                    preflight_sha256=sha(REVIEW), test_started_sha256=sha(START), completed_at=local_time(),
+                    preflight_sha256=sha(REVIEW), test_started_sha256=sha(START), completed_at=utc_timestamp(),
                     evaluator_sha256=sha(Path(__file__)), archives=inputs['archives'],
                     origins={dataset: window['origins'] for dataset, window in windows.items()}, windows=windows,
                     origin_digest_encoding='SHA-256 of ordered little-endian int64 origin indices',

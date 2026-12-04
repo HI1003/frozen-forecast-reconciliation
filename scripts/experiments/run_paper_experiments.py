@@ -223,6 +223,8 @@ def parser():
     p.add_argument('stage',choices=('plan','fit','select','evaluate','timing'))
     p.add_argument('--run',type=Path,default=ROOT/'runs/paper')
     p.add_argument('--inputs',type=Path,help='JSON mapping dataset/base to generated .npz path; required for first fit')
+    p.add_argument('--legacy-budget-architectures', type=Path,
+                   help='Original architecture selection file, optional on the first core fit')
     p.add_argument('--group',choices=('core','penalty','budget'),default='core')
     choice=p.add_mutually_exclusive_group()
     choice.add_argument('--task',type=int,help='Zero-based candidate or selected-test index from plan')
@@ -237,23 +239,38 @@ def parser():
 
 
 def main():
-    args=parser().parse_args();run=args.run.resolve()
-    core=None if args.group=='core' else A.selection(run,'core')
-    grid=P.core_grid() if args.group=='core' else P.extra_grid(args.group,core)
+    cli=parser()
+    args=cli.parse_args()
+    run=args.run.resolve()
+    if args.legacy_budget_architectures is not None and (args.stage, args.group) != ('fit', 'core'):
+        cli.error('--legacy-budget-architectures applies to the first core fit')
     if args.stage=='plan':
+        if args.group == 'core':
+            grid = P.core_grid()
+        else:
+            record = A.verify_run(run)
+            grid = P.extra_grid(args.group, A.selection(run, 'core'),
+                                budget_architectures=record.get('budget_architectures'))
         print(json.dumps(dict(group=args.group,candidates=len(grid),by_kind=dict(Counter(u['kind'] for u in grid)),
             tasks=[dict(task=i,id=P.unit_id(u),**u) for i,u in enumerate(grid)] if args.list_tasks else None),indent=2))
         return
     if args.jobs<1 or args.repeats<1: raise ValueError('jobs/repeats must be positive')
     with A.run_lock(run):
-        if args.stage=='fit' and not (run/'run.json').exists():
+        manifest = run / 'run.json'
+        if args.stage=='fit' and args.group == 'core' and not manifest.exists():
             if args.inputs is None: raise ValueError('first fit requires --inputs')
-            A.initialise(run,args.inputs)
+            A.initialise(run, args.inputs, budget_file=args.legacy_budget_architectures)
+        elif args.legacy_budget_architectures is not None:
+            cli.error('--legacy-budget-architectures must be supplied when creating the run')
         record=A.verify_run(run)
-        if args.inputs is not None: A.initialise(run,args.inputs)
+        if args.inputs is not None:
+            A.initialise(run, args.inputs, budget_file=record.get('budget_file'))
         if args.stage in ('fit','select'):
             A.require_pretest(run)
             if (run/(args.group+'.selection.json')).exists(): raise FileExistsError('group already frozen')
+            core = None if args.group == 'core' else A.selection(run, 'core')
+            grid = (P.core_grid() if core is None else
+                    P.extra_grid(args.group, core, budget_architectures=record.get('budget_architectures')))
         if args.stage=='select':
             rows=[A.candidate_record(run,u) for u in grid]
             selected=P.select(args.group,grid,rows,core)

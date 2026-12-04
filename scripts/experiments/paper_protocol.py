@@ -1,7 +1,7 @@
 """Final-paper grids and validation-only selection; no datasets are opened here.
 
-Historical config files remain immutable evidence. Only their scientific fields
-are used: server job IDs, earlier superseded arms and dispatch plans are ignored.
+The legacy hybrid recipe uses equal-weight allocations. The current learned
+hybrid recipe is run through full_validation_hyb.
 """
 from __future__ import annotations
 import hashlib
@@ -26,7 +26,6 @@ ARCHITECTURES = MLP['architectures']
 WEIGHT_DECAYS = MLP['training']['weight_decays']
 LAMBDAS = config('experiments/hybn_lambda.json')['lambdas']
 EPSILONS = tuple(v/100 for v in config('protocols/tdn_hybn_alignment.json')['epsilon_percent_grid'])
-BUDGET_SELECTION = ROOT/'results/evidence/aligned/selected_architectures.json'
 ARMS = {r['canonical_method'] or r['id']: r['id'] for r in MLP['arms']
         if r['id'] != 'coherent_hyb_residual'}
 LINEAR = ('BUL', 'TDL', 'HYBL')
@@ -81,15 +80,16 @@ def core_grid():
     return out
 
 
-def extra_grid(group, core_selection):
+def extra_grid(group, core_selection, *, budget_architectures=None):
     """Penalties inherit core HYBN; budgets retain the paper's earlier frozen architecture."""
     if group not in ('penalty', 'budget'):
         raise ValueError('unknown group')
+    if group == 'budget' and budget_architectures is None:
+        raise ValueError('The historical budget group requires --legacy-budget-architectures on the initial fit')
     winners = core_selection['architectures']
     out = []
     for d in DATASETS:
-        arch = (winners[d + '/HYBN'] if group=='penalty' else
-                json.loads(BUDGET_SELECTION.read_text(encoding='utf-8'))['selected'][d]['HYBN']['architecture_id'])
+        arch = winners[d + '/HYBN'] if group == 'penalty' else budget_architectures[d]
         for b,h,s in cells(d):
             for value,wd in itertools.product(LAMBDAS[1:] if group=='penalty' else EPSILONS,WEIGHT_DECAYS):
                 kw = dict(architecture=arch,hidden=ARCHITECTURES[arch],weight_decay=wd)

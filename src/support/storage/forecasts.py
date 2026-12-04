@@ -118,7 +118,8 @@ def _check_base_identity(meta: dict, base: str, path: Path, dataset: str) -> Non
 
 def load_base_forecasts(path: str | Path, data: HTSData, base: str,
                         origins: SplitOrigins | None = None,
-                        segments: tuple[str, ...] = ("train", "val", "test")) -> dict:
+                        segments: tuple[str, ...] = ("train", "val", "test"),
+                        *, leads: tuple[int, ...] | None = None) -> dict:
     """Load frozen forecasts and verify they belong to THIS dataset, base and split.
 
     Raises on any mismatch rather than warning: every check below has a failure
@@ -129,6 +130,9 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
     they are what proves the split geometry — but a read-only analysis that
     only touches the test block should not pay to decompress and re-derive the
     training targets (~2.9 GB across both GEFCom bases).
+
+    When supplied, `leads` selects one-based horizons in the requested order
+    after checking the complete stored blocks.
     """
     path = resolve_base_path(path)
     if origins is None:
@@ -167,6 +171,15 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
 
     n, H = data.hierarchy.n, data.predict_len
     nonneg = bool(data.cfg.get("nonneg", True))
+    if leads is not None and (
+        not leads or
+        any(isinstance(lead, bool) or not isinstance(lead, (int, np.integer)) or not 1 <= lead <= H
+            for lead in leads) or
+        len(leads) != len(set(leads))
+    ):
+        raise ValueError(f"{path.name}: invalid lead selection {leads!r}")
+    lead_indices = None if leads is None else np.asarray(leads, dtype=int) - 1
+    digest = hashlib.sha256() if set(segments) == {"train", "val", "test"} else None
     fz = {}
 
     def validated_origins(raw: np.ndarray, key: str) -> np.ndarray:
@@ -201,24 +214,33 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
             fz[key] = got
             if seg not in segments:
                 continue
+            if digest is not None:
+                _fingerprint_array(digest, key, got)
             expected = (want.size, n, H)
-            yhat, ytrue = z[f"yhat_{seg}"], z[f"ytrue_{seg}"]
-            check_forecast_block(yhat, expected, nonneg=False,
-                                 where=f"{path.name}:yhat_{seg}", kind="forecast")
-            check_forecast_block(ytrue, expected, nonneg=nonneg,
-                                 where=f"{path.name}:ytrue_{seg}", kind="actuals")
-            if not np.array_equal(ytrue, targets_for_origins(data.Y, want, H)):
-                raise ValueError(
-                    f"{path.name}: ytrue_{seg} does not match the targets rebuilt from "
-                    "the current data; the values CSV or hierarchy changed."
-                )
-            fz[f"yhat_{seg}"], fz[f"ytrue_{seg}"] = yhat, ytrue
+            for kind in ("yhat", "ytrue"):
+                key = f"{kind}_{seg}"
+                block = z[key]
+                actuals = kind == "ytrue"
+                check_forecast_block(block, expected, nonneg=nonneg and actuals,
+                                     where=f"{path.name}:{key}", kind="actuals" if actuals else "forecast")
+                if actuals:
+                    for start in range(0, want.size, 512):
+                        rows = slice(start, start + 512)
+                        if not np.array_equal(block[rows], targets_for_origins(data.Y, want[rows], H)):
+                            raise ValueError(
+                                f"{path.name}: {key} does not match the targets rebuilt from "
+                                "the current data; the values CSV or hierarchy changed."
+                            )
+                if digest is not None:
+                    _fingerprint_array(digest, key, block)
+                fz[key] = block if lead_indices is None else np.take(block, lead_indices, axis=2)
+                del block
 
     # Whenever the whole payload is in hand, confirm the sidecar fingerprint
     # still describes it — otherwise the cheap `stored_base_fingerprint` path
     # used by later stages could be trusting a stale or hand-edited sidecar.
-    if set(segments) == {"train", "val", "test"}:
-        recomputed = compute_base_fingerprint(fz)
+    if digest is not None:
+        recomputed = digest.hexdigest()[:32]
         declared = meta.get("fingerprint")
         if not declared:
             raise ValueError(
@@ -234,6 +256,15 @@ def load_base_forecasts(path: str | Path, data: HTSData, base: str,
     return fz
 
 
+def _fingerprint_array(digest, key, values):
+    dtype = np.int64 if key.startswith("origins") else np.float64
+    digest.update(key.encode("utf-8"))
+    digest.update(str(values.shape).encode("utf-8"))
+    for start in range(0, len(values), 512):
+        block = np.ascontiguousarray(values[start:start + 512], dtype=dtype)
+        digest.update(block.ravel().view(np.uint8))
+
+
 def compute_base_fingerprint(arrays: dict) -> str:
     """Content hash of a complete frozen-forecast payload.
 
@@ -247,11 +278,7 @@ def compute_base_fingerprint(arrays: dict) -> str:
         raise KeyError(f"cannot fingerprint an incomplete payload; missing {missing}")
     h = hashlib.sha256()
     for key in FINGERPRINT_ARRAYS:
-        dtype = np.int64 if key.startswith("origins") else np.float64
-        arr = np.ascontiguousarray(arrays[key], dtype=dtype)
-        h.update(key.encode("utf-8"))
-        h.update(str(arr.shape).encode("utf-8"))
-        h.update(arr.tobytes())
+        _fingerprint_array(h, key, np.asarray(arrays[key]))
     return h.hexdigest()[:32]
 
 

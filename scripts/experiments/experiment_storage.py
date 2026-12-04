@@ -9,7 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from scripts.experiments.paper_protocol import ROOT, DATASETS, BASES, BUDGET_SELECTION, unit_id
+from scripts.experiments.paper_protocol import ROOT, DATASETS, BASES, LEADS, ARCHITECTURES, unit_id
 
 
 def sha(path):
@@ -39,7 +39,7 @@ def run_lock(run):
         finally: unlock_file(stream)
 
 
-def initialise(run, inputs):
+def initialise(run, inputs, *, budget_file=None):
     run=Path(run);inputs=Path(inputs).resolve()
     mapping=read(inputs)
     if set(mapping)!={d+'/'+b for d in DATASETS for b in BASES}:
@@ -50,13 +50,26 @@ def initialise(run, inputs):
         p=Path(value)
         if p.suffix!='.npz': raise ValueError('expected .npz forecasts')
         for f in (p,p.with_suffix('.meta.json')): files[str(f)]=sha(f)
+    budget = {}
+    if budget_file is not None:
+        budget_file = Path(budget_file).resolve(strict=True)
+        raw = budget_file.read_bytes()
+        try:
+            selected = json.loads(raw)['selected']
+            architectures = {d: selected[d]['HYBN']['architecture_id'] for d in DATASETS}
+            valid = all(arch in ARCHITECTURES for arch in architectures.values())
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ValueError('Invalid historical HYBN architecture selection file') from exc
+        if not valid:
+            raise ValueError('Historical HYBN architecture selection contains an unknown architecture ID')
+        files[str(budget_file)] = hashlib.sha256(raw).hexdigest()
+        budget = dict(budget_file=str(budget_file), budget_architectures=architectures)
     # Bind actual public implementation/config/data bytes, independent of Git state.
     source={}
-    source[BUDGET_SELECTION.relative_to(ROOT).as_posix()]=sha(BUDGET_SELECTION)
     for directory,pattern in [('src','*.py'),('scripts','*.py'),('configs','*'),('Data','*')]:
         for p in sorted((ROOT/directory).rglob(pattern)):
             if p.is_file() and '__pycache__' not in p.parts: source[p.relative_to(ROOT).as_posix()]=sha(p)
-    value=dict(schema=1,inputs=paths,input_hashes=files,source_hashes=source)
+    value=dict(schema=2,inputs=paths,input_hashes=files,source_hashes=source,**budget)
     manifest=run/'run.json'
     if manifest.exists():
         if read(manifest)!=value: raise ValueError('run inputs or implementation changed; use a new run directory')
@@ -66,11 +79,17 @@ def initialise(run, inputs):
 
 def verify_run(run):
     record=read(Path(run)/'run.json')
+    if record.get('schema') != 2:
+        raise ValueError('This run was created with earlier code. Use its original checkout or a new run directory.')
     for path,digest in record['input_hashes'].items():
         if sha(path)!=digest: raise ValueError('changed frozen input: '+path)
     for path,digest in record['source_hashes'].items():
         if sha(ROOT/path)!=digest: raise ValueError('changed implementation/config/data: '+path)
     return record
+
+
+def groups(record):
+    return ('core', 'penalty', 'budget') if 'budget_architectures' in record else ('core', 'penalty')
 
 
 def require_pretest(run):
@@ -119,7 +138,7 @@ def selection(run,group):
 def frozen_units(run, *, start=False, confirmed=False, preview=False):
     run=Path(run)
     if start and not confirmed: raise ValueError('pass --confirm-selection-frozen only after reviewing validation choices')
-    records={g:selection(run,g) for g in ('core','penalty','budget')}
+    records={g:selection(run,g) for g in groups(read(run/'run.json'))}
     units={unit_id(u):u for s in records.values() for u in s['units']}
     receipt={g:sha(run/(g+'.selection.json')) for g in records}
     marker=run/'test.started.json'
@@ -142,6 +161,8 @@ def load_pair(record,dataset,base,segments=('train','val')):
     from src.data.datasets import load_config,load_dataset
     from src.support.storage.forecasts import load_base_forecasts
     data=load_dataset(load_config(ROOT/'configs/data'/f'{dataset}.yaml'),ROOT)
+    if tuple(data.eval_steps) != tuple(LEADS[dataset]):
+        raise ValueError(f'{dataset}: data horizons must match the experiment grid')
     arrays=load_base_forecasts(record['inputs'][dataset+'/'+base],data,base,segments=segments)
     return data,arrays
 

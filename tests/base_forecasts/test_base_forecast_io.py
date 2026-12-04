@@ -92,6 +92,21 @@ class TestLoadBaseForecasts(unittest.TestCase):
         self.assertEqual(fz["yhat_test"].shape,
                          (self.origins.test.size, N_NODES, H))
 
+    def test_requested_leads_preserve_order_and_full_archive_validation(self):
+        payload = _payload(self.data, self.origins, noise=0.2)
+        self._save(payload)
+        observed = load_base_forecasts(self.path, self.data, "chronos2", leads=(4, 1, 3))
+        for segment in ("train", "val", "test"):
+            for kind in ("yhat", "ytrue"):
+                key = f"{kind}_{segment}"
+                np.testing.assert_array_equal(observed[key], payload[key][:, :, [3, 0, 2]])
+        # Even errors on an unrequested horizon must fail the archive check.
+        payload["ytrue_val"][0, 0, 1] += 1
+        self._save(payload)
+        with self.assertRaisesRegex(ValueError, "ytrue_val"):
+            load_base_forecasts(self.path, self.data, "chronos2",
+                                segments=("train", "val"), leads=(1, 3, 4))
+
     def test_old_split_protocol_is_rejected(self):
         self._save(meta=_meta(split_protocol="five_segment_base_head_split"))
         with self.assertRaisesRegex(ValueError, "split_protocol"):

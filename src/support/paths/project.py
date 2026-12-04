@@ -1,9 +1,4 @@
-"""Locate retained paper artifacts without changing their sealed logical identities.
-
-PATH_MAP.json records the approved file moves and byte-identical deduplication.
-This resolver never searches for replacement results or falls back to raw copies.
-Reader forecasts use explicit local paths; external archives are not required.
-"""
+"""Resolve legacy source paths to files included in the public checkout."""
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -13,16 +8,16 @@ ROOT = Path(__file__).resolve().parents[3]
 
 @lru_cache(maxsize=1)
 def _mapping():
-    path = ROOT / 'results/provenance/PATH_MAP.json'
+    path = ROOT / 'configs/source_paths.json'
     with path.open(encoding='utf-8') as stream:
         record = json.load(stream)
     if record['version'] != 1:
-        raise ValueError('Unsupported paper path map')
+        raise ValueError('Unsupported source path map')
     for old, new in list(record['files'].items()) + list(record['directories'].items()):
         for relative in (old, new):
             candidate = Path(relative)
             if candidate.is_absolute() or '..' in candidate.parts or ':' in relative:
-                raise ValueError(f'Unsafe paper path mapping: {relative}')
+                raise ValueError(f'Unsafe source path mapping: {relative}')
     return record
 
 
@@ -53,5 +48,5 @@ def project_file(value, root=ROOT):
     target = record['files'].get(target, target)
     resolved = root / target
     if not resolved.resolve().is_relative_to(root.resolve()):
-        raise ValueError(f'Paper path escapes project root: {value}')
+        raise ValueError(f'Source path escapes project root: {value}')
     return resolved

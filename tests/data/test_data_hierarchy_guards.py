@@ -360,9 +360,11 @@ class TestDatasetTimelineAndValues(unittest.TestCase):
 
 class TestFormalGefcomSource(unittest.TestCase):
     def test_source_is_strictly_coherent_and_semantically_locked(self):
-        cfg = load_config(ROOT / "configs" / "gefcom2017f.yaml")
+        cfg = load_config(ROOT / "configs" / "data" / "gefcom2017f.yaml")
         self.assertTrue(cfg["require_exact_source_schema"])
         self.assertTrue(cfg["require_source_coherence"])
+        if not (ROOT / cfg["data_dir"] / cfg["values_csv"]).is_file():
+            self.skipTest("Prepare the GEFCom2017F competition input to check its fingerprint")
         data = load_dataset(cfg, ROOT)
         self.assertEqual((data.T, data.hierarchy.n, data.hierarchy.m),
                          (61344, 158, 141))

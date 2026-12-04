@@ -1,5 +1,6 @@
 """Protocol coverage, immutable IO and synthetic end-to-end paper experiments."""
 from copy import deepcopy
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -20,6 +21,8 @@ def score(u,**kw):
 
 
 class PaperProtocol(TestCase):
+    budget_architectures = {'walmart': 'w64-l1', 'gefcom2017f': 'w128-l1'}
+
     @classmethod
     def setUpClass(cls):
         cls.grid=P.core_grid()
@@ -32,7 +35,8 @@ class PaperProtocol(TestCase):
             dict(mlp=5832,head=324,rf=324,lightgbm=324,fixed=120,elasso=252))
         self.assertEqual(len({P.unit_id(u) for u in self.grid}),7176)
         self.assertEqual(len(self.core['units']),528)
-        penalty=P.extra_grid('penalty',self.core);budget=P.extra_grid('budget',self.core)
+        penalty=P.extra_grid('penalty',self.core)
+        budget=P.extra_grid('budget',self.core,budget_architectures=self.budget_architectures)
         self.assertEqual(len(penalty),972);self.assertEqual(len(budget),324)
         self.assertEqual(len(P.select('penalty',penalty,[score(u) for u in penalty],self.core)['units']),360)
         self.assertEqual(len(P.select('budget',budget,[score(u) for u in budget],self.core)['units']),108)
@@ -74,14 +78,16 @@ class PaperProtocol(TestCase):
         self.assertEqual(zeros,[u for u in self.core['units'] if u['method']=='HYBN'])
         self.assertEqual(set(s['deployable_lambda'].values()),{0.})
 
-    def test_budgets_preserve_earlier_frozen_paper_architectures_and_percent_names(self):
-        grid=P.extra_grid('budget',self.core)
+    def test_budgets_use_supplied_architectures_and_preserve_percent_names(self):
+        with self.assertRaisesRegex(ValueError, '--legacy-budget-architectures'):
+            P.extra_grid('budget', self.core)
+        grid=P.extra_grid('budget',self.core,budget_architectures=self.budget_architectures)
         self.assertEqual({u['method'] for u in grid},{'HYBN-eps0.5','HYBN-eps1','HYBN-eps2'})
-        self.assertEqual({u['architecture'] for u in grid if u['dataset']=='walmart'},{'w64-l3'})
-        self.assertEqual({u['architecture'] for u in grid if u['dataset']=='gefcom2017f'},{'w256-l2'})
+        for dataset, architecture in self.budget_architectures.items():
+            self.assertEqual({u['architecture'] for u in grid if u['dataset']==dataset}, {architecture})
 
     def test_budget_feasibility_dominates_accuracy(self):
-        u=P.extra_grid('budget',self.core)[0]
+        u=P.extra_grid('budget',self.core,budget_architectures=self.budget_architectures)[0]
         feasible=score(u,best_val=99.,feasible=True,val_coh_nmae=.4)
         infeasible=score(u,best_val=.01,feasible=False,val_coh_nmae=.6)
         self.assertLess(P.inner_key(feasible),P.inner_key(infeasible))
@@ -100,6 +106,7 @@ class PaperLifecycle(TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.run=Path(self.temp.name)
+        A.write(self.run / 'run.json', {'schema': 2})
         S=np.array([[1.,1.],[1.,1.],[1.,1.],[1.,0.],[0.,1.]])
         h=Hierarchy(node_names=['top','mid1','mid2','a','b'],S=S,
             level_index=dict(top=np.array([0]),middle1=np.array([1]),middle2=np.array([2]),bottom=np.array([3,4])))
@@ -121,8 +128,31 @@ class PaperLifecycle(TestCase):
             return R.fit_candidate(self.run,u or self.u,self.data,arrays,'cpu')
 
     def freeze(self,u=None):
-        for g in ('core','penalty','budget'):
+        for g in ('core','penalty'):
             A.freeze(self.run,dict(group=g,units=[u or self.u],test_used=False))
+
+    def test_run_initialisation_and_optional_budget_file(self):
+        inputs = self.run / 'inputs.json'
+        forecasts = self.run / 'reader.npz'
+        forecasts.write_bytes(b'synthetic forecast file')
+        forecasts.with_suffix('.meta.json').write_text('{}', encoding='utf-8')
+        inputs.write_text(json.dumps({f'{d}/{b}': forecasts.name for d in P.DATASETS for b in P.BASES}),
+                          encoding='utf-8')
+        default_run = self.run / 'default'
+        default_run.mkdir()
+        default = A.initialise(default_run, inputs)
+        self.assertEqual(A.groups(default), ('core', 'penalty'))
+        historical_run = self.run / 'historical'
+        historical_run.mkdir()
+        budget = self.run / 'external-selection.json'
+        ids = PaperProtocol.budget_architectures
+        A.write(budget, {'selected': {d: {'HYBN': {'architecture_id': arch}} for d, arch in ids.items()}})
+        historical = A.initialise(historical_run, inputs, budget_file=budget)
+        self.assertEqual(A.groups(historical), ('core', 'penalty', 'budget'))
+        self.assertEqual(A.verify_run(historical_run)['budget_architectures'], ids)
+        budget.write_text('{}', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'changed frozen input'):
+            A.verify_run(historical_run)
 
     def test_synthetic_fit_reload_validation_matches_and_test_is_once(self):
         row=self.fit();self.assertEqual(row['info']['epochs_run'],2)
@@ -186,6 +216,7 @@ class PaperLifecycle(TestCase):
 
     def test_base_loader_requests_no_test_arrays(self):
         record={'inputs':{'walmart/chronos2':'reader.npz'}}
+        self.data.eval_steps = P.LEADS['walmart']
         with mock.patch('src.data.datasets.load_dataset',return_value=self.data),mock.patch('src.support.storage.forecasts.load_base_forecasts',return_value={}) as loader:
             A.load_pair(record,'walmart','chronos2')
         self.assertEqual(loader.call_args.kwargs['segments'],('train','val'))

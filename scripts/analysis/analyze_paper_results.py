@@ -213,10 +213,12 @@ def pooled_ranks(packed,origins,metrics):
     return rank_means,tests,groups
 
 
-def cost_rows(run):
+def cost_rows(run, record):
     rows=[];selected={P.unit_id(u) for u in A.frozen_units(run)}
-    for group in ('core','penalty','budget'):
-        grid=P.core_grid() if group=='core' else P.extra_grid(group,A.selection(run,'core'))
+    for group in A.groups(record):
+        grid = (P.core_grid() if group == 'core' else
+                P.extra_grid(group, A.selection(run, 'core'),
+                             budget_architectures=record.get('budget_architectures')))
         for u in grid:
             r=A.candidate_record(run,u);i=r['info'];folder=run/'test'/P.unit_id(u)
             timing=A.read(folder/'timing.json') if (folder/'timing.json').exists() else {}
@@ -234,12 +236,12 @@ def main():
     parser.add_argument('--run',type=Path,required=True)
     parser.add_argument('--output',type=Path,help='New output directory; default RUN/analysis')
     args=parser.parse_args();run=args.run.resolve();out=args.output or run/'analysis'
-    A.verify_run(run)
+    record = A.verify_run(run)
     if out.exists():raise FileExistsError('analysis output exists; choose a new output directory')
     metrics,packed,origins=collect(run)
     tests,intervals=compare_losses(packed,origins)
     ranks,pooled,groups=pooled_ranks(packed,origins,metrics)
-    costs=cost_rows(run)
+    costs=cost_rows(run, record)
     out.mkdir(parents=True,exist_ok=False)
     metrics.to_csv(out/'per_seed_metrics.csv',index=False)
     averaged=metrics.groupby(['dataset','base','lead','method','level'])[['wape','mase','coherence_nmae_pct']].mean().reset_index()
@@ -247,8 +249,11 @@ def main():
     for name,methods in [('main',P.METHODS),('direct_residual',tuple(P.ARMS))]:
         averaged[averaged.method.isin(methods)].to_csv(out/(name+'.csv'),index=False)
     for prefix,name in [('HYBN-lam','penalty'),('HYBN-eps','budget')]:
+        if name not in A.groups(record):
+            continue
         averaged[averaged.method.str.startswith(prefix)|(averaged.method=='HYBN')].to_csv(out/(name+'.csv'),index=False)
-    metrics[metrics.method.str.startswith('HYBN-eps')].to_csv(out/'budget_feasibility.csv',index=False)
+    if 'budget' in A.groups(record):
+        metrics[metrics.method.str.startswith('HYBN-eps')].to_csv(out/'budget_feasibility.csv',index=False)
     pd.DataFrame(tests).to_csv(out/'paired_tests.csv',index=False)
     pd.DataFrame(intervals).to_csv(out/'paired_intervals.csv',index=False)
     ranks.to_csv(out/'mean_ranks.csv');pd.DataFrame(pooled).to_csv(out/'rank_pairs.csv',index=False)

@@ -22,7 +22,7 @@ from src.strategies.hybrid_weighting import Features, allocations
 from src.strategies.hybrid_allocation import LEVELS
 
 CODE = RUN
-PLAN_PATH = ROOT / 'results/manuscript_full_validation/protocol.json'
+PLAN_PATH = ROOT / 'configs/protocols/hyb_full_validation.json'
 PLAN = read(PLAN_PATH)
 WEIGHTING = read(CODE / 'inputs_config.json')
 CELLS = {cell_id(cell): cell for cell in cells(WEIGHTING)}
@@ -46,7 +46,9 @@ def archive_path(dataset, base):
 def source_hashes():
     paths = [PLAN_PATH, *CODE.glob('*.py'), CODE / 'inputs_config.json',
              *ROOT.glob('src/**/*.py'), *ROOT.glob('configs/data/*.yaml'),
-             ROOT / 'scripts/experiments/experiment_storage.py']
+             *ROOT.glob('configs/**/*.json'),
+             ROOT / 'scripts/experiments/experiment_storage.py',
+             ROOT / 'scripts/experiments/paper_protocol.py']
     return {p.relative_to(ROOT).as_posix(): sha(p) for p in sorted(set(paths))}
 
 
@@ -304,6 +306,8 @@ def main():
         parser.error('--phase is required for group and freeze')
     if args.action == 'group' and (args.index is None or not 0 <= args.index < len(GROUPS)):
         parser.error('--index must be between 0 and 35')
+    if args.action == 'group' and args.phase == 'residual' and not torch.cuda.is_available():
+        parser.error('residual fitting requires CUDA')
     if args.run is not None:
         RUN = args.run.resolve()
         if RUN == ROOT / 'runs' or not RUN.is_relative_to(ROOT / 'runs'):
