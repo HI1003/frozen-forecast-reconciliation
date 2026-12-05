@@ -119,7 +119,8 @@
       "dataset",
       "arm"
     ],
-    "fit_checkpoint_and_weight_decay": "minimum_validation_original_scale_all_node_L1; ties earlier epoch then smaller weight decay",
+    "nonlinear_checkpoint_and_weight_decay": "minimum_validation_original_scale_all_node_L1; ties earlier epoch then smaller weight decay (BUN, TDN and direct controls)",
+    "linear_checkpoint_and_weight_decay": "minimum_validation_original_scale_all_node_L1; within a fit, ties favor the earlier epoch; across weight decays, ties favor the smaller weight decay (BUL and TDL)",
     "architecture_score": "equal_mean_of_validation_L1_over_frozen_unreconciled_base_validation_L1_across_18_base_lead_seed_units",
     "architecture_ties": "fewer_trainable_parameters_then_architecture_id",
     "retain_all_candidates": true,

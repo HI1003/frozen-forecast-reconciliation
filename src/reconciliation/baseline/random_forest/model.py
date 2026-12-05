@@ -47,8 +47,8 @@ def load_protocol(path=PROTOCOL_PATH):
         "selection_metric": "equal_cell_mean_validation_all_node_l1_over_unreconciled_base_l1",
         "tie_break": ["larger_min_samples_leaf", "smaller_feature_count", "candidate_id"],
         "node_seed_rule": "SeedSequence_seed_bottom_index_uint32",
-        "refit": "train_only_same_seed_verify_saved_validation_predictions",
-        "refit_prediction_rtol": 1e-12, "refit_prediction_atol": 1e-10,
+        "refit": False,
+        "selected_weight_policy": "reuse_saved_train_only_forests_selected_on_validation",
         "sklearn_version": "1.9.1",
         "training_policy": "separate_owner_authorization_clean_commit_and_runtime_receipt_required",
         "test_policy": "owner_authorized_only_after_selected_checkpoint_manifest_freeze",
@@ -96,9 +96,9 @@ def task_plan(p):
         search_units=sum(len(p["horizons"][j["dataset"]]) * len(p["seeds"]) for j in jobs),
         selected_units=sum(cells_per_dataset * len(p["horizons"][d]) for d in p["datasets"]),
         search_forests=len(grid) * selected_forests,
-        selected_refit_forests=selected_forests,
+        selected_forests=selected_forests,
         search_trees=len(grid) * selected_forests * p["n_estimators"],
-        refit_trees=selected_forests * p["n_estimators"],
+        selected_trees=selected_forests * p["n_estimators"],
         candidates={d: {c: {**v, "max_features": feature_count(v["feature_rule"], p["nodes"][d])}
                        for c, v in grid.items()} for d in p["datasets"]})
 

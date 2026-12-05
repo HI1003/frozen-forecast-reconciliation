@@ -39,7 +39,13 @@ The batch contains 5,112 entries covering BU and TD, two direct controls,
 the unreconciled forecasts, and nine baselines. The first command prints the
 grid. Optionally, use `--list-tasks` and fit one entry at a time with
 `--task INDEX`. Keep the Elasso path in its listed order. RF and LightGBM
-fit separate regressors per bottom series.
+fit separate regressors per bottom series and reuse the saved fits selected
+on validation.
+
+For BUL and TDL, tied validation MAE favors the earlier epoch within a fit
+and the smaller weight decay across fits. For BUN, TDN and the two direct
+controls, tied validation MAE across fits for the same architecture favors
+the earlier epoch, then the smaller weight decay.
 
 ```shell
 python -m scripts.reconciliation.run_bu_td_and_baselines plan
